@@ -246,25 +246,39 @@ data class ProductAnalysis(
     val ctrTips: List<String>,
     val captionHeadline: String,
     val scenePromptIdea: String,
+    val voiceoverScript: String = "",
+    val complianceNote: String = "",
+    val avoidWords: List<String> = emptyList(),
 ) {
     fun toCopyableText(): String = buildString {
-        appendLine("📦 Produk: $productName ($category)")
-        appendLine("✨ Daya Tarik Visual: $visualHighlight")
+        appendLine("Produk: $productName ($category)")
+        appendLine("Daya Tarik Visual: $visualHighlight")
         appendLine()
-        appendLine("🎣 HOOK (3 Detik Pertama):")
+        appendLine("HOOK (3 Detik Pertama):")
         hooks.forEachIndexed { idx, hook -> appendLine("${idx + 1}. $hook") }
         appendLine()
-        appendLine("❗ PROBLEM:")
+        appendLine("MASALAH:")
         appendLine(problem)
         appendLine()
-        appendLine("✅ SOLUSI:")
+        appendLine("SOLUSI:")
         appendLine(solution)
+        if (voiceoverScript.isNotBlank()) {
+            appendLine()
+            appendLine("NASKAH VOICEOVER (GAYA NATURAL):")
+            appendLine(voiceoverScript)
+        }
         appendLine()
-        appendLine("📈 SKOR CTR: $ctrScore/100")
-        appendLine("🔥 CTA: $ctaText")
-        appendLine("📝 Headline/Caption: $captionHeadline")
-        appendLine("💡 Tips Optimasi CTR:")
+        appendLine("SKOR CTR: $ctrScore/100")
+        appendLine("CTA: $ctaText")
+        appendLine("Caption: $captionHeadline")
+        appendLine("Tips Optimasi CTR:")
         ctrTips.forEachIndexed { idx, tip -> appendLine("${idx + 1}. $tip") }
+        if (complianceNote.isNotBlank() || avoidWords.isNotEmpty()) {
+            appendLine()
+            appendLine("KEAMANAN AFFILIATE:")
+            if (complianceNote.isNotBlank()) appendLine(complianceNote)
+            if (avoidWords.isNotEmpty()) appendLine("Hindari klaim: ${avoidWords.joinToString(", ")}")
+        }
     }.trim()
 }
 

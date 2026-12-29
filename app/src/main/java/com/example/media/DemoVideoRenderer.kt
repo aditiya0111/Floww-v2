@@ -151,11 +151,14 @@ object DemoVideoRenderer {
     }
 
     private fun buildVoiceoverScript(a: ProductAnalysis): String {
+        if (a.voiceoverScript.isNotBlank()) {
+            return a.voiceoverScript.trim()
+        }
         val hook = a.hooks.firstOrNull().orEmpty().ifBlank { a.productName }
-        val problem = a.problem.take(120)
-        val solution = a.solution.take(130)
-        val cta = a.ctaText.ifBlank { "Cek produknya sekarang!" }
-        return "$hook. $problem. Solusinya, $solution. $cta"
+        val problem = a.problem.take(120).trimEnd('.')
+        val solution = a.solution.take(140).trimEnd('.')
+        val cta = a.ctaText.ifBlank { "Cek detail produknya di keranjang ya." }
+        return "$hook. $problem. Nah, $solution. $cta"
     }
 
     private suspend fun encodeVideoTrack(

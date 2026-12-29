@@ -38,7 +38,7 @@ object DemoVoiceoverHelper {
         script: String,
         outputWav: File,
     ): SynthesizedAudio? {
-        val cleanScript = script.trim().take(480)
+        val cleanScript = normalizeForSpeech(script).take(520)
         if (cleanScript.isBlank()) return null
 
         val appCtx = context.applicationContext
@@ -63,7 +63,8 @@ object DemoVoiceoverHelper {
                                 finish(null)
                                 return@TextToSpeech
                             }
-                            val langResult = engine.setLanguage(Locale.forLanguageTag("id-ID"))
+                            val targetLocale = Locale.forLanguageTag("id-ID")
+                            val langResult = engine.setLanguage(targetLocale)
                             if (langResult == TextToSpeech.LANG_MISSING_DATA ||
                                 langResult == TextToSpeech.LANG_NOT_SUPPORTED
                             ) {
@@ -72,7 +73,33 @@ object DemoVoiceoverHelper {
                                 return@TextToSpeech
                             }
 
-                            engine.setSpeechRate(1.06f)
+                            // Pick the highest-quality installed Indonesian voice available on the device
+                            runCatching {
+                                val bestVoice = engine.voices
+                                    ?.filter { v ->
+                                        val isIndonesian = v.locale.language.equals("id", ignoreCase = true) ||
+                                            v.locale.language.equals("in", ignoreCase = true)
+                                        val notInstalled = v.features?.contains(
+                                            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED
+                                        ) == true
+                                        isIndonesian && !notInstalled
+                                    }
+                                    ?.sortedWith(
+                                        compareByDescending<android.speech.tts.Voice> {
+                                            it.locale.country.equals("ID", ignoreCase = true)
+                                        }.thenByDescending { !it.isNetworkConnectionRequired }
+                                            .thenByDescending { it.quality }
+                                            .thenBy { it.latency }
+                                    )
+                                    ?.firstOrNull()
+                                if (bestVoice != null) {
+                                    engine.voice = bestVoice
+                                }
+                            }
+
+                            // Slightly relaxed pace and warm pitch for natural creator cadence
+                            engine.setSpeechRate(0.98f)
+                            engine.setPitch(1.02f)
                             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(id: String?) = Unit
                                 override fun onDone(id: String?) {
@@ -133,6 +160,19 @@ object DemoVoiceoverHelper {
                 }
             }
         }
+    }
+
+    private fun normalizeForSpeech(raw: String): String {
+        return raw
+            .replace(Regex("#[\\p{L}\\p{N}_]+"), " ") // remove hashtags
+            .replace(Regex("[\\u2022\\u25AA\\u25CF\\u2713\\u2714\\u2705\\u2757\\u2728]+"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}\\s.,!?':;\\-–]"), " ") // strip emojis & symbols
+            .replace(Regex("\\s*[\\r\\n]+\\s*"), ". ") // turn line breaks into natural pauses
+            .replace(Regex("!{2,}"), "!")
+            .replace(Regex("\\.{2,}"), ". ")
+            .replace(Regex("\\s+([.,!?;:])"), "$1")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
     }
 
     private fun parseWavMetadata(wavFile: File): SynthesizedAudio? {

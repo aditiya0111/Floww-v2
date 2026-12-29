@@ -133,30 +133,45 @@ class FlowAiEngine {
             properties = mapOf(
                 "productName" to Schema.string(description = "Nama atau jenis produk yang terlihat di foto"),
                 "category" to Schema.string(description = "Kategori singkat produk, mis. Skincare, Minuman, Fashion, Gadget"),
-                "visualHighlight" to Schema.string(description = "Daya tarik visual utama produk yang terlihat di foto"),
+                "visualHighlight" to Schema.string(description = "Daya tarik visual utama produk yang benar-benar terlihat di foto"),
                 "hooks" to Schema.array(
                     items = Schema.string(),
-                    description = "Tepat 3 kalimat Hook 3 detik pertama yang menarik perhatian untuk video pendek/iklan"
+                    description = "Tepat 3 kalimat Hook 3 detik pertama bergaya ngobrol santai seperti kreator manusia asli, pendek, jujur, dan aman aturan affiliate"
                 ),
-                "problem" to Schema.string(description = "Masalah spesifik target pembeli yang relevan dengan produk ini"),
-                "solution" to Schema.string(description = "Bagaimana produk ini menyelesaikan masalah tersebut secara meyakinkan"),
+                "problem" to Schema.string(description = "Masalah harian yang relatable dengan gaya bahasa obrolan wajar, tanpa menakut-nakuti atau mengklaim kondisi medis"),
+                "solution" to Schema.string(description = "Cara produk ini membantu secara wajar berdasarkan detail yang terlihat, pakai kata aman seperti membantu/mendukung/cocok buat, tanpa janji instan"),
+                "voiceoverScript" to Schema.string(description = "Naskah voiceover 12-20 detik gaya ngobrol santai manusia asli Indonesia (kalimat pendek, jeda koma/titik natural, tanpa emoji, tanpa hashtag, tanpa klaim berlebihan)"),
                 "ctrScore" to Schema.integer(description = "Prediksi skor potensi CTR foto produk dari 1 sampai 100"),
-                "ctaText" to Schema.string(description = "Kalimat Call-to-Action (CTA) singkat dan kuat untuk mendorong klik/beli"),
+                "ctaText" to Schema.string(description = "Call-to-Action singkat, ramah, dan patuh aturan platform (mis. Cek detail dan variannya di keranjang ya)"),
                 "ctrTips" to Schema.array(
                     items = Schema.string(),
-                    description = "3 saran konkret untuk meningkatkan CTR thumbnail, komposisi foto, atau copy iklan"
+                    description = "3 saran konkret meningkatkan CTR thumbnail, pencahayaan, atau penyampaian yang tetap aman untuk akun affiliate"
                 ),
-                "captionHeadline" to Schema.string(description = "1 headline/caption singkat siap pakai untuk postingan atau iklan"),
-                "scenePromptIdea" to Schema.string(description = "1 prompt visual sinematik siap pakai untuk membuat adegan iklan produk ini di Studio"),
+                "captionHeadline" to Schema.string(description = "1 caption singkat natural siap pakai tanpa klaim berlebihan, tanpa klikbait bohong, tanpa nomor WA/link luar"),
+                "scenePromptIdea" to Schema.string(description = "1 prompt visual iklan sinematik realistis siap pakai untuk Studio"),
+                "complianceNote" to Schema.string(description = "1 kalimat singkat catatan kepatuhan TikTok Shop/Shopee Affiliate khusus produk ini (mis. sebutkan pengungkapan promosi bila perlu dan hindari klaim hasil instan)"),
+                "avoidWords" to Schema.array(
+                    items = Schema.string(),
+                    description = "2 sampai 4 contoh kata atau klaim sensitif yang wajib dihindari khusus kategori produk ini agar tidak kena pelanggaran affiliate"
+                ),
             )
         )
     }
 
     private val productSystemPrompt =
-        "Kamu adalah ahli strategi konten video pendek & performance marketer Indonesia. " +
-            "Analisa foto produk secara jujur berdasarkan elemen visual yang terlihat (warna, kemasan, pencahayaan, kontras, komposisi, keterbacaan). " +
-            "Buat Hook yang tajam, Problem & Solusi yang relevan, skor potensi CTR (1-100), Call-to-Action (CTA), tips peningkatan CTR, dan prompt adegan studio. " +
-            "Semua output wajib dalam Bahasa Indonesia yang natural dan siap pakai untuk jualan."
+        "Kamu adalah kreator affiliate Indonesia berpengalaman yang dikenal jujur, santai, dan paham aturan TikTok Shop, Shopee Affiliate, Tokopedia, serta Reels/Shorts. " +
+            "Analisa foto produk hanya berdasarkan hal yang benar-benar terlihat di foto (kemasan, warna, tekstur, pencahayaan, keterbacaan label) dan catatan penjual. " +
+            "Gaya bahasa wajib terdengar seperti suara manusia asli sedang bercerita ke teman: " +
+            "gunakan kalimat pendek dan ringan, alur bicara natural, serta jeda tanda baca yang enak dibaca lisan. " +
+            "Hindari gaya kaku ala robot/AI atau brosur lawas seperti 'Memperkenalkan', 'Solusinya adalah', 'Apakah Anda sering', 'Nikmati pengalaman luar biasa', 'Tidak dapat dipungkiri', atau tanda seru berlebihan. " +
+            "Aturan wajib keamanan affiliate (patuh TikTok Shop & marketplace): " +
+            "1) Dilarang klaim medis atau kesehatan (menyembuhkan, mengobati, mencegah penyakit, melangsingkan drastis, atau menyebut sertifikasi BPOM/halal/uji lab kecuali jelas terlihat di foto). " +
+            "2) Dilarang klaim absolut/instan (100% ampuh, permanen, langsung putih dalam sehari, pasti berhasil, terbaik nomor 1, paling murah se-Indonesia, anti gagal). " +
+            "3) Dilarang urgensi/diskon palsu (stok tinggal 1, diskon 90% cuma hari ini) dan dilarang mengarahkan transaksi ke luar platform (DM/WA/transfer). " +
+            "4) Dilarang menjatuhkan merek lain atau menjanjikan before-after yang tidak realistis. " +
+            "5) Gunakan frasa aman dan objektif seperti 'membantu', 'mendukung', 'terlihat praktis', 'buat kamu yang butuh', 'opsi menarik'. " +
+            "6) Hindari emoji dan hashtag di dalam voiceoverScript agar enak dibaca sebagai suara asli manusia atau TTS. " +
+            "Semua output wajib dalam Bahasa Indonesia yang hangat, natural, dan aman untuk komisi affiliate."
 
     private fun productAnalysisConfig(level: ThinkingLevel) = generationConfig {
         responseMimeType = "application/json"
@@ -316,10 +331,11 @@ class FlowAiEngine {
             image(bitmap)
             text(
                 buildString {
-                    append("Analisa foto produk ini secara detail untuk konten video pendek/iklan (TikTok, Reels, Shorts, Marketplace). ")
-                    append("Buat 3 Hook 3 detik pertama, 1 Problem utama, 1 Solusi produk, skor potensi CTR (1-100), 1 CTA yang menjual, 3 tips optimasi CTR, 1 headline caption, dan 1 prompt visual iklan sinematik.")
+                    append("Analisa foto produk ini untuk konten affiliate video pendek (TikTok Shop, Shopee Affiliate, Tokopedia, Reels, Shorts). ")
+                    append("Tulis semua teks dengan nada ngobrol santai seperti suara manusia asli (bukan bahasa iklan kaku atau robot AI), jujur sesuai visual foto, dan 100% aman dari pelanggaran kebijakan platform. ")
+                    append("Buat 3 Hook 3 detik pertama, 1 Masalah harian yang wajar, 1 Solusi aman tanpa klaim berlebihan, 1 naskah voiceoverStyle ngobrol (voiceoverScript) tanpa emoji/hashtag, skor potensi CTR (1-100), 1 CTA ramah, 3 tips CTR, 1 caption natural, 1 prompt visual studio, 1 catatan kepatuhan (complianceNote), dan 2-4 kata/klaim yang wajib dihindari (avoidWords).")
                     if (extraNote.isNotBlank()) {
-                        append("\nCatatan tambahan dari penjual: ${extraNote.trim()}")
+                        append("\nCatatan tambahan dari penjual (gunakan hanya jika sesuai & aman): ${extraNote.trim()}")
                     }
                 }
             )
@@ -357,6 +373,16 @@ class FlowAiEngine {
             }
         }
 
+        val avoidArr = root.optJSONArray("avoidWords")
+        val avoidWords = buildList {
+            if (avoidArr != null) {
+                for (i in 0 until avoidArr.length()) {
+                    val item = avoidArr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }
+
         return ProductAnalysis(
             productName = root.optString("productName", "Produk"),
             category = root.optString("category", "Umum"),
@@ -369,6 +395,9 @@ class FlowAiEngine {
             ctrTips = tips,
             captionHeadline = root.optString("captionHeadline", ""),
             scenePromptIdea = root.optString("scenePromptIdea", ""),
+            voiceoverScript = root.optString("voiceoverScript", "").trim(),
+            complianceNote = root.optString("complianceNote", "").trim(),
+            avoidWords = avoidWords,
         )
     }
 
