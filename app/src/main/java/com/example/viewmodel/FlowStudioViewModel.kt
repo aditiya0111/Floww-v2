@@ -13,7 +13,7 @@ import com.example.data.CameraMotion
 import com.example.data.FlowAspectRatio
 import com.example.data.FlowMediaStore
 import com.example.data.FlowModel
-import com.example.data.FlowRepository
+import com.example.data.FlowStore
 import com.example.data.GenerationMode
 import com.example.data.Ingredient
 import com.example.data.IngredientCategory
@@ -62,11 +62,13 @@ sealed interface GenerationBannerState {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FlowStudioViewModel(
-    private val repository: FlowRepository,
+    private val repository: FlowStore,
     val mediaStore: FlowMediaStore,
     private val requestedAdminLogin: Boolean = false,
     private val aiEngine: FlowAiEngine = FlowAiEngine(),
 ) : ViewModel() {
+
+    val isGuestMode: Boolean get() = repository.isGuestMode
 
     private val _isAdmin = MutableStateFlow(false)
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
@@ -786,7 +788,7 @@ class FlowStudioViewModel(
 
     companion object {
         fun provideFactory(
-            repository: FlowRepository,
+            repository: FlowStore,
             mediaStore: FlowMediaStore,
             requestedAdminLogin: Boolean = false,
         ): ViewModelProvider.Factory = viewModelFactory {

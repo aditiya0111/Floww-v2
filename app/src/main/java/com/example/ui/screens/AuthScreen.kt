@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.MovieFilter
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import com.example.ui.components.FlowBrandMark
 fun AuthScreen(
     onLoginModeSelected: (isAdminLoginFlow: Boolean) -> Unit,
     onAuthSuccess: (isAdminLoginFlow: Boolean) -> Unit,
+    onContinueAsGuest: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -244,6 +246,30 @@ fun AuthScreen(
                 }
 
                 OutlinedButton(
+                    onClick = onContinueAsGuest,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("guest_sign_in_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Masuk sebagai Tamu (Tanpa Login)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                OutlinedButton(
                     onClick = {
                         isLoading = true
                         activeFlowIsAdmin = true
@@ -299,7 +325,7 @@ fun AuthScreen(
                 }
 
                 Text(
-                    text = "Akses Admin diverifikasi aman menggunakan akun Google terverifikasi (tanpa kata sandi di aplikasi).",
+                    text = "Akun Tamu mendapat kuota gratis (maks 3 video, 1/hari) tanpa login. Login Google diperlukan untuk berlangganan & sinkron cloud.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                 )

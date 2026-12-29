@@ -16,6 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.configureAppCheck
 import com.example.data.FlowMediaStore
 import com.example.data.FlowRepository
+import com.example.data.GuestLocalRepository
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.FlowStudioRoot
 import com.example.ui.theme.FlowStudioTheme
@@ -45,31 +46,78 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FlowAppContent() {
+    val context = LocalContext.current
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var isGuestMode by remember {
+        mutableStateOf(
+            Firebase.auth.currentUser == null && GuestLocalRepository.isGuestSessionActive(context)
+        )
+    }
     var requestedAdminLogin by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
+            if (auth.currentUser != null) {
+                isGuestMode = false
+                GuestLocalRepository.setGuestSessionActive(context, false)
+            }
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
+    if (user == null && !isGuestMode) {
         AuthScreen(
             onLoginModeSelected = { isAdminFlow ->
                 requestedAdminLogin = isAdminFlow
             },
             onAuthSuccess = { isAdminFlow ->
                 requestedAdminLogin = isAdminFlow
+                isGuestMode = false
+                GuestLocalRepository.setGuestSessionActive(context, false)
                 currentUser = Firebase.auth.currentUser
-            }
+            },
+            onContinueAsGuest = {
+                requestedAdminLogin = false
+                GuestLocalRepository.setGuestSessionActive(context, true)
+                isGuestMode = true
+            },
         )
-    } else {
+    } else if (user == null && isGuestMode) {
+        val guestUid = GuestLocalRepository.GUEST_UID
+        key(guestUid) {
+            val guestRepo = remember { GuestLocalRepository(context) }
+            val mediaStore = remember { FlowMediaStore(context) }
+            val vm: FlowStudioViewModel = viewModel(
+                key = guestUid,
+                factory = FlowStudioViewModel.provideFactory(
+                    repository = guestRepo,
+                    mediaStore = mediaStore,
+                    requestedAdminLogin = false,
+                ),
+            )
+            FlowStudioRoot(
+                viewModel = vm,
+                currentUserUid = guestUid,
+                userEmail = null,
+                isGuestMode = true,
+                onGoogleSignInSuccess = {
+                    requestedAdminLogin = false
+                    isGuestMode = false
+                    GuestLocalRepository.setGuestSessionActive(context, false)
+                    currentUser = Firebase.auth.currentUser
+                },
+                onSignedOut = {
+                    requestedAdminLogin = false
+                    GuestLocalRepository.setGuestSessionActive(context, false)
+                    isGuestMode = false
+                },
+            )
+        }
+    } else if (user != null) {
         val uid = user.uid
-        val context = LocalContext.current
         key(uid) {
             val repository = remember(uid) { FlowRepository(context) }
             val mediaStore = remember(uid) { FlowMediaStore(context) }
@@ -85,8 +133,14 @@ private fun FlowAppContent() {
                 viewModel = vm,
                 currentUserUid = uid,
                 userEmail = user.email,
+                isGuestMode = false,
+                onGoogleSignInSuccess = {
+                    currentUser = Firebase.auth.currentUser
+                },
                 onSignedOut = {
                     requestedAdminLogin = false
+                    GuestLocalRepository.setGuestSessionActive(context, false)
+                    isGuestMode = false
                     currentUser = null
                 },
             )

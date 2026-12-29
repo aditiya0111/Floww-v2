@@ -40,7 +40,9 @@ import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.MovieFilter
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -76,13 +78,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.example.data.PlanStatus
 import com.example.data.Project
 import com.example.data.UiState
 import com.example.ui.components.FlowBrandMark
 import com.example.ui.components.GenerationSettingsSheet
-import com.example.ui.components.MonoBadge
+import com.example.ui.components.UpgradePlansDialog
 import com.example.viewmodel.FlowStudioViewModel
 import com.example.viewmodel.FlowTab
 
@@ -91,6 +94,8 @@ fun FlowStudioRoot(
     viewModel: FlowStudioViewModel,
     currentUserUid: String,
     userEmail: String?,
+    isGuestMode: Boolean = false,
+    onGoogleSignInSuccess: () -> Unit = {},
     onSignedOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -138,6 +143,30 @@ fun FlowStudioRoot(
     var showProjectDialog by remember { mutableStateOf(false) }
     var showCreateProjectDialog by remember { mutableStateOf(false) }
     var showAccountMenu by remember { mutableStateOf(false) }
+    var isGuestSigningIn by remember { mutableStateOf(false) }
+    var guestSignInError by remember { mutableStateOf<String?>(null) }
+
+    val startGuestGoogleSignIn: () -> Unit = {
+        isGuestSigningIn = true
+        guestSignInError = null
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            scope = scope,
+            onAuthSuccess = {
+                isGuestSigningIn = false
+                viewModel.dismissUpgradeDialog()
+                onGoogleSignInSuccess()
+            },
+            onAuthError = { msg ->
+                isGuestSigningIn = false
+                guestSignInError = msg
+            },
+            onAuthCancelled = {
+                isGuestSigningIn = false
+            },
+        )
+    }
 
     if (activeTab != FlowTab.STUDIO) {
         BackHandler { viewModel.selectTab(FlowTab.STUDIO) }
@@ -213,16 +242,30 @@ fun FlowStudioRoot(
                                 modifier = Modifier.testTag("account_menu_button"),
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Rounded.Logout,
-                                    contentDescription = "Menu akun & keluar",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (isGuestMode) Icons.Rounded.PersonOutline else Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = if (isGuestMode) "Menu akun tamu & login Google" else "Menu akun & keluar",
+                                    tint = if (isGuestMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             DropdownMenu(
                                 expanded = showAccountMenu,
                                 onDismissRequest = { showAccountMenu = false },
                             ) {
-                                if (!userEmail.isNullOrBlank()) {
+                                if (isGuestMode) {
+                                    DropdownMenuItem(
+                                        text = { Text("Akun Tamu (Lokal · GRATIS)", style = MaterialTheme.typography.bodySmall) },
+                                        onClick = {},
+                                        enabled = false,
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Login Google (Berlangganan)") },
+                                        leadingIcon = { Icon(Icons.Rounded.Login, contentDescription = null) },
+                                        onClick = {
+                                            showAccountMenu = false
+                                            startGuestGoogleSignIn()
+                                        },
+                                    )
+                                } else if (!userEmail.isNullOrBlank()) {
                                     DropdownMenuItem(
                                         text = { Text(userEmail, style = MaterialTheme.typography.bodySmall) },
                                         onClick = {},
@@ -238,17 +281,62 @@ fun FlowStudioRoot(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Keluar dari Akun") },
+                                    text = { Text(if (isGuestMode) "Kembali ke Layar Masuk" else "Keluar dari Akun") },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
                                     onClick = {
                                         showAccountMenu = false
-                                        signOut(credentialManager, scope, onSignedOut)
+                                        if (isGuestMode) {
+                                            onSignedOut()
+                                        } else {
+                                            signOut(credentialManager, scope, onSignedOut)
+                                        }
                                     },
                                 )
                             }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (isGuestMode) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PersonOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Mode Tamu (GRATIS) · Login Google untuk berlangganan.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = startGuestGoogleSignIn,
+                                    enabled = !isGuestSigningIn,
+                                    modifier = Modifier.testTag("guest_banner_login_button"),
+                                ) {
+                                    Text(if (isGuestSigningIn) "..." else "Login")
+                                }
+                            }
+                        }
+                    }
                     if (studioConfig.maintenanceEnabled || studioConfig.announcement.isNotBlank()) {
                         Surface(
                             color = if (studioConfig.maintenanceEnabled) MaterialTheme.colorScheme.errorContainer
@@ -514,7 +602,16 @@ fun FlowStudioRoot(
     if (showUpgradeDialog) {
         UpgradePlansDialog(
             currentPlan = PlanStatus.fromWire(currentUserProfile.planStatus),
-            onDismiss = viewModel::dismissUpgradeDialog,
+            currentUserUid = currentUserUid,
+            userEmail = userEmail,
+            isGuestMode = isGuestMode,
+            isSigningIn = isGuestSigningIn,
+            signInError = guestSignInError,
+            onGoogleSignIn = startGuestGoogleSignIn,
+            onDismiss = {
+                guestSignInError = null
+                viewModel.dismissUpgradeDialog()
+            },
         )
     }
 }
@@ -646,74 +743,6 @@ private fun CreateProjectDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
-        },
-    )
-}
-
-@Composable
-private fun UpgradePlansDialog(
-    currentPlan: PlanStatus,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Paket & Kuota Video") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Kuota diatur aman di server. Hubungi Admin Flow Studio untuk aktivasi atau upgrade paket Anda.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                PlanStatus.entries.forEach { plan ->
-                    val isCurrent = plan == currentPlan
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = plan.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = plan.summary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (isCurrent) {
-                                MonoBadge(
-                                    text = "AKTIF",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("close_upgrade_dialog_button"),
-            ) {
-                Text("Mengerti")
-            }
         },
     )
 }

@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-class FlowRepository(private val db: FirebaseFirestore) {
+class FlowRepository(private val db: FirebaseFirestore) : FlowStore {
+    override val isGuestMode: Boolean = false
+
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -44,7 +46,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         db.collection("users").document(uid).collection("agent_messages")
 
     // --- Real-time Observation Streams ---
-    fun observeProjects(): Flow<List<Project>> = flow {
+    override fun observeProjects(): Flow<List<Project>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/projects"
         emitAll(
@@ -58,7 +60,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeShots(projectId: String): Flow<List<SceneShot>> = flow {
+    override fun observeShots(projectId: String): Flow<List<SceneShot>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/projects/$projectId/shots"
         emitAll(
@@ -72,7 +74,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeIngredients(): Flow<List<Ingredient>> = flow {
+    override fun observeIngredients(): Flow<List<Ingredient>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/ingredients"
         emitAll(
@@ -86,7 +88,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeAgentMessages(): Flow<List<AgentMessage>> = flow {
+    override fun observeAgentMessages(): Flow<List<AgentMessage>> = flow {
         val uid = requireUserId()
         val path = "users/$uid/agent_messages"
         emitAll(
@@ -118,12 +120,12 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Projects CRUD ---
-    suspend fun createProject(
+    override suspend fun createProject(
         title: String,
         aspectRatio: FlowAspectRatio,
         defaultModel: FlowModel,
         stylePreset: String,
-        notes: String = "",
+        notes: String,
     ): Result<String> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects"
         return try {
@@ -149,12 +151,12 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateProjectSettings(
+    override suspend fun updateProjectSettings(
         projectId: String,
-        title: String? = null,
-        aspectRatio: FlowAspectRatio? = null,
-        defaultModel: FlowModel? = null,
-        stylePreset: String? = null,
+        title: String?,
+        aspectRatio: FlowAspectRatio?,
+        defaultModel: FlowModel?,
+        stylePreset: String?,
     ): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects/$projectId"
         return try {
@@ -178,7 +180,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteProject(projectId: String): Result<Unit> {
+    override suspend fun deleteProject(projectId: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects/$projectId"
         return try {
             val uid = requireUserId()
@@ -195,7 +197,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Shots CRUD ---
-    suspend fun addShot(projectId: String, shot: SceneShot): Result<String> {
+    override suspend fun addShot(projectId: String, shot: SceneShot): Result<String> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects/$projectId/shots"
         return try {
             val uid = requireUserId()
@@ -215,7 +217,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateShot(
+    override suspend fun updateShot(
         projectId: String,
         shotId: String,
         updates: Map<String, Any>,
@@ -238,7 +240,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteShot(projectId: String, shotId: String): Result<Unit> {
+    override suspend fun deleteShot(projectId: String, shotId: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects/$projectId/shots/$shotId"
         return try {
             val uid = requireUserId()
@@ -255,7 +257,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Ingredients CRUD ---
-    suspend fun addIngredient(ingredient: Ingredient): Result<String> {
+    override suspend fun addIngredient(ingredient: Ingredient): Result<String> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/ingredients"
         return try {
             val uid = requireUserId()
@@ -272,7 +274,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteIngredient(ingredientId: String): Result<Unit> {
+    override suspend fun deleteIngredient(ingredientId: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/ingredients/$ingredientId"
         return try {
             val uid = requireUserId()
@@ -289,7 +291,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Agent Messages CRUD ---
-    suspend fun addAgentMessage(role: String, text: String, projectId: String = ""): Result<String> {
+    override suspend fun addAgentMessage(role: String, text: String, projectId: String): Result<String> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/agent_messages"
         return try {
             val uid = requireUserId()
@@ -307,7 +309,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun clearAgentMessages(ids: List<String>): Result<Unit> {
+    override suspend fun clearAgentMessages(ids: List<String>): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/agent_messages"
         return try {
             val uid = requireUserId()
@@ -327,7 +329,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- Starter Showcase Seeding (uses static bundled drawables only for demo template) ---
-    suspend fun seedStarterShowcase(projectId: String): Result<Unit> {
+    override suspend fun seedStarterShowcase(projectId: String): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauth"}/projects/$projectId"
         return try {
             val uid = requireUserId()
@@ -423,7 +425,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
     }
 
     // --- User Profile Sync, Quota Enforcement & Admin RBAC ---
-    suspend fun syncCurrentUserProfile(): Result<Unit> {
+    override suspend fun syncCurrentUserProfile(): Result<Unit> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Belum masuk."))
         val uid = user.uid
         val path = "user_profiles/$uid"
@@ -479,7 +481,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    fun observeCurrentUserProfile(): Flow<UserProfile?> = flow {
+    override fun observeCurrentUserProfile(): Flow<UserProfile?> = flow {
         val uid = requireUserId()
         val path = "user_profiles/$uid"
         emitAll(
@@ -496,7 +498,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun checkCurrentUserQuota(): QuotaCheckResult {
+    override suspend fun checkCurrentUserQuota(): QuotaCheckResult {
         val uid = auth.currentUser?.uid
             ?: return QuotaCheckResult.Denied("Silakan masuk dengan Google terlebih dahulu.")
         val docRef = db.collection("user_profiles").document(uid)
@@ -517,7 +519,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun consumeGenerationQuota(): Result<QuotaCheckResult> {
+    override suspend fun consumeGenerationQuota(): Result<QuotaCheckResult> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Silakan masuk dengan Google terlebih dahulu."))
         val docRef = db.collection("user_profiles").document(uid)
@@ -546,10 +548,10 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun adminUpdateUserPlan(
+    override suspend fun adminUpdateUserPlan(
         targetUid: String,
         plan: PlanStatus,
-        resetCounters: Boolean = false,
+        resetCounters: Boolean,
     ): Result<Unit> {
         val cleanUid = targetUid.trim()
         val path = "user_profiles/$cleanUid"
@@ -579,7 +581,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun checkIsCurrentUserAdmin(): Boolean {
+    override suspend fun checkIsCurrentUserAdmin(): Boolean {
         val user = auth.currentUser ?: return false
         if (user.email.equals(BOOTSTRAP_ADMIN_EMAIL, ignoreCase = true) && user.isEmailVerified) {
             return true
@@ -594,7 +596,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    fun observeStudioConfig(): Flow<StudioConfig> = flow {
+    override fun observeStudioConfig(): Flow<StudioConfig> = flow {
         val uid = requireUserId()
         val path = "studio_config/global"
         emitAll(
@@ -612,7 +614,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeAllUserProfiles(): Flow<List<UserProfile>> = flow {
+    override fun observeAllUserProfiles(): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
         val path = "user_profiles"
         emitAll(
@@ -626,7 +628,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeAdmins(): Flow<List<AdminEntry>> = flow {
+    override fun observeAdmins(): Flow<List<AdminEntry>> = flow {
         val uid = requireUserId()
         val path = "admins"
         emitAll(
@@ -640,7 +642,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun grantAdmin(targetUid: String, label: String): Result<Unit> {
+    override suspend fun grantAdmin(targetUid: String, label: String): Result<Unit> {
         val cleanUid = targetUid.trim()
         val path = "admins/$cleanUid"
         return try {
@@ -666,7 +668,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun revokeAdmin(targetUid: String): Result<Unit> {
+    override suspend fun revokeAdmin(targetUid: String): Result<Unit> {
         val cleanUid = targetUid.trim()
         val path = "admins/$cleanUid"
         return try {
@@ -682,7 +684,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun updateStudioConfig(
+    override suspend fun updateStudioConfig(
         defaultModel: FlowModel,
         defaultStylePreset: String,
         announcement: String,
