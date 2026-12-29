@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A filmmaking workspace project containing shots, settings, and timeline configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Display title of the project (1-80 chars)." },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1"], "description": "Default output aspect ratio." },
+        "defaultModel": {
+          "type": "string",
+          "enum": ["gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-lite-image"],
+          "description": "Default Gemini image generation model."
+        },
+        "stylePreset": { "type": "string", "description": "Active cinematography style preset." },
+        "notes": { "type": "string", "description": "Optional creative brief (max 500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "aspectRatio", "defaultModel", "stylePreset", "createdAt", "updatedAt"]
+    },
+    "SceneShot": {
+      "title": "SceneShot",
+      "description": "A generated or starter storyboard shot inside a Flow Studio project.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "title": { "type": "string" },
+        "prompt": { "type": "string" },
+        "mode": { "type": "string", "enum": ["TEXT_TO_SCENE", "FRAMES_TO_VIDEO", "INGREDIENTS_TO_VIDEO"] },
+        "modelName": { "type": "string" },
+        "aspectRatio": { "type": "string", "enum": ["16:9", "9:16", "1:1"] },
+        "cameraMotion": {
+          "type": "string",
+          "enum": ["SLOW_ZOOM_IN", "SLOW_ZOOM_OUT", "PAN_LEFT", "PAN_RIGHT", "STATIC", "ORBIT"]
+        },
+        "durationSec": { "type": "integer" },
+        "trimStartMs": { "type": "integer" },
+        "trimEndMs": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "onTimeline": { "type": "boolean" },
+        "ingredientTags": { "type": "array" },
+        "thumbnailResKey": { "type": "string" },
+        "localImagePath": { "type": "string" },
+        "versionNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "projectId", "title", "prompt", "mode", "modelName", "aspectRatio",
+        "cameraMotion", "durationSec", "trimStartMs", "trimEndMs", "orderIndex",
+        "onTimeline", "ingredientTags", "versionNumber", "createdAt", "updatedAt"
+      ]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Reusable visual reference asset tagged with @handle in prompts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "handle": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["CHARACTER", "OBJECT", "LOCATION", "STYLE"] },
+        "description": { "type": "string" },
+        "sampleResKey": { "type": "string" },
+        "localImagePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "handle", "name", "category", "description", "createdAt", "updatedAt"]
+    },
+    "AgentMessage": {
+      "title": "AgentMessage",
+      "description": "Conversation message with the Flow AI Director Agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "projectId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user metadata record isolated to owner and verified admins. Contains no client-mutable role fields.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "email": { "type": "string", "description": "Authenticated Google email address." },
+        "displayName": { "type": "string", "description": "User display name (0-80 chars)." },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Last sign-in timestamp." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "First sign-in timestamp." }
+      },
+      "required": ["userId", "email", "displayName", "lastLoginAt", "createdAt"]
+    },
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Server-trusted administrator allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin Firebase Auth UID." },
+        "label": { "type": "string", "description": "Human-readable note or email label (1-80 chars)." },
+        "addedBy": { "type": "string", "description": "UID of the admin who granted access." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when granted." }
+      },
+      "required": ["uid", "label", "addedBy", "createdAt"]
+    },
+    "StudioConfig": {
+      "title": "StudioConfig",
+      "description": "Global Flow Studio settings managed exclusively by verified admins.",
+      "type": "object",
+      "properties": {
+        "defaultModel": {
+          "type": "string",
+          "enum": ["gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-lite-image"]
+        },
+        "defaultStylePreset": { "type": "string" },
+        "announcement": { "type": "string" },
+        "maintenanceEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["defaultModel", "defaultStylePreset", "announcement", "maintenanceEnabled", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "User-owned Flow Studio projects."
+    },
+    "/users/{userId}/projects/{projectId}/shots/{shotId}": {
+      "schema": { "$ref": "#/entities/SceneShot" },
+      "description": "Generated and storyboard shots belonging to a project."
+    },
+    "/users/{userId}/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "User-owned Ingredients reference library."
+    },
+    "/users/{userId}/agent_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AgentMessage" },
+      "description": "User-owned Flow Agent conversation messages."
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "PII-isolated user profiles readable by owner or verified admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Verified administrator allowlist managed strictly by admins."
+    },
+    "/studio_config/{configId}": {
+      "schema": { "$ref": "#/entities/StudioConfig" },
+      "description": "Global studio settings readable by signed-in users and writable only by admins."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Flow Studio",
+  "description": "Studio kreatif AI untuk membuat adegan sinematik, mengelola aset Ingredients, menganimasikan Frames, dan menyusun timeline Scenebuilder dengan asisten AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
