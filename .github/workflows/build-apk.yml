@@ -23,6 +23,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Inspect project files
+        run: |
+          echo "### Repository check" >> "$GITHUB_STEP_SUMMARY"
+          echo "- gradlew: $(test -f gradlew && echo 'OK' || echo 'MISSING')" >> "$GITHUB_STEP_SUMMARY"
+          echo "- gradle-wrapper.jar: $(test -f gradle/wrapper/gradle-wrapper.jar && echo 'OK' || echo 'MISSING')" >> "$GITHUB_STEP_SUMMARY"
+          echo "- gradle-wrapper.properties: $(test -f gradle/wrapper/gradle-wrapper.properties && echo 'OK' || echo 'MISSING')" >> "$GITHUB_STEP_SUMMARY"
+          echo "- debug.keystore.base64: $(test -s debug.keystore.base64 && echo 'OK' || echo 'MISSING')" >> "$GITHUB_STEP_SUMMARY"
+          echo "- app/google-services.json: $(test -f app/google-services.json && echo 'OK' || echo 'MISSING')" >> "$GITHUB_STEP_SUMMARY"
+          ls -la
+          ls -la gradle/wrapper || true
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -36,21 +47,36 @@ jobs:
 
       - name: Accept SDK licenses and install Android 37 SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" || sdkmanager "platforms;android-37" "build-tools;37.0.0" || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            sdkmanager "platforms;android-37.0" "build-tools;37.0.0" \
+              || sdkmanager "platforms;android-37" "build-tools;37.0.0" \
+              || echo "Warning: Android 37 pre-install skipped; Gradle will resolve if needed."
+          else
+            echo "Warning: sdkmanager not found on PATH."
+          fi
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
 
       - name: Prepare debug keystore
         run: |
           if [ -f "debug.keystore.base64" ] && [ -s "debug.keystore.base64" ]; then
             if ! tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore; then
-              echo "Warning: debug.keystore.base64 could not be decoded, generating fallback keystore."
+              echo "Warning: debug.keystore.base64 failed to decode."
+              rm -f debug.keystore
+            elif ! keytool -list -keystore debug.keystore -storepass android > /dev/null 2>&1; then
+              echo "Warning: decoded debug.keystore is invalid."
               rm -f debug.keystore
             fi
           fi
           if [ ! -s "debug.keystore" ]; then
+            echo "Generating fallback debug.keystore"
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -62,11 +88,52 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Ensure valid .env file exists for secrets plugin
+        run: |
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+          fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          BUILD_OK=0
+
+          if [ -f "gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            sed -i 's/\r$//' gradlew
+            chmod +x gradlew
+            echo "Trying Gradle wrapper (./gradlew)..."
+            if ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log; then
+              BUILD_OK=1
+            else
+              echo "Wrapper build failed; retrying with installed Gradle 9.3.1..."
+            fi
+          else
+            echo "Gradle wrapper files missing; using installed Gradle 9.3.1 directly."
+          fi
+
+          if [ "$BUILD_OK" -ne 1 ]; then
+            gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
+            BUILD_OK=1
+          fi
+
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Write build error summary on failure
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "### Build Debug APK failed (last 80 log lines)"
+            echo '```text'
+            if [ -f /tmp/gradle-build.log ]; then
+              tail -n 80 /tmp/gradle-build.log
+            else
+              echo "Build stopped before Gradle produced /tmp/gradle-build.log."
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
