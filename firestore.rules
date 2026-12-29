@@ -140,13 +140,75 @@ service cloud.firestore {
              data.createdAt is timestamp;
     }
 
+    function isValidPlanStatus(val) {
+      return val is string && val in ['GRATIS', 'HARIAN', 'MINGGUAN', 'BULANAN PRO', 'PREMIUM Veo'];
+    }
+
     function isValidUserProfile(data, userId) {
       return data.userId is string &&
              data.userId == userId &&
              data.email is string && data.email.size() <= 160 &&
              data.displayName is string && data.displayName.size() <= 80 &&
+             isValidPlanStatus(data.planStatus) &&
+             data.totalVideoGratis is int && data.totalVideoGratis >= 0 && data.totalVideoGratis <= 100000 &&
+             data.videoHariIni is int && data.videoHariIni >= 0 && data.videoHariIni <= 10000 &&
+             data.videoMingguIni is int && data.videoMingguIni >= 0 && data.videoMingguIni <= 100000 &&
+             data.videoBulanIni is int && data.videoBulanIni >= 0 && data.videoBulanIni <= 100000 &&
+             data.lastDayKey is string && data.lastDayKey.size() <= 12 &&
+             data.lastWeekKey is string && data.lastWeekKey.size() <= 12 &&
+             data.lastMonthKey is string && data.lastMonthKey.size() <= 12 &&
              data.createdAt is timestamp &&
              data.lastLoginAt is timestamp;
+    }
+
+    function isValidCounterStep(oldVal, newVal, samePeriod, keyForward) {
+      return samePeriod
+        ? (newVal == oldVal || newVal == oldVal + 1)
+        : (keyForward && newVal <= 1);
+    }
+
+    function isWithinPlanCaps(data) {
+      return (data.planStatus == 'GRATIS' &&
+              data.totalVideoGratis <= 3 &&
+              data.videoHariIni <= 1) ||
+             (data.planStatus == 'HARIAN' &&
+              data.videoHariIni <= 3) ||
+             (data.planStatus == 'MINGGUAN' &&
+              data.videoMingguIni <= 15 &&
+              data.videoHariIni <= 3) ||
+             (data.planStatus == 'BULANAN PRO' &&
+              data.videoBulanIni <= 60 &&
+              data.videoHariIni <= 3) ||
+             (data.planStatus == 'PREMIUM Veo' &&
+              data.videoBulanIni <= 20 &&
+              data.videoHariIni <= 1);
+    }
+
+    function isValidOwnerQuotaTransition() {
+      let old = existing();
+      let cur = incoming();
+      let oldTotal = ('totalVideoGratis' in old) ? old.totalVideoGratis : 0;
+      let oldDay = ('videoHariIni' in old) ? old.videoHariIni : 0;
+      let oldWeek = ('videoMingguIni' in old) ? old.videoMingguIni : 0;
+      let oldMonth = ('videoBulanIni' in old) ? old.videoBulanIni : 0;
+      return isWithinPlanCaps(cur) &&
+             (cur.totalVideoGratis == oldTotal ||
+              (cur.planStatus == 'GRATIS' && cur.totalVideoGratis == oldTotal + 1 && oldTotal < 3)) &&
+             isValidCounterStep(
+               oldDay, cur.videoHariIni,
+               ('lastDayKey' in old) && cur.lastDayKey == old.lastDayKey,
+               !('lastDayKey' in old) || old.lastDayKey == '' || cur.lastDayKey > old.lastDayKey
+             ) &&
+             isValidCounterStep(
+               oldWeek, cur.videoMingguIni,
+               ('lastWeekKey' in old) && cur.lastWeekKey == old.lastWeekKey,
+               !('lastWeekKey' in old) || old.lastWeekKey == '' || cur.lastWeekKey > old.lastWeekKey
+             ) &&
+             isValidCounterStep(
+               oldMonth, cur.videoBulanIni,
+               ('lastMonthKey' in old) && cur.lastMonthKey == old.lastMonthKey,
+               !('lastMonthKey' in old) || old.lastMonthKey == '' || cur.lastMonthKey > old.lastMonthKey
+             );
     }
 
     function isValidAdminEntry(data, adminUid) {
@@ -298,22 +360,64 @@ service cloud.firestore {
       allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
       allow list: if isAdmin();
 
-      // Strictly forbid client-supplied role / isAdmin fields
+      // Strictly initialize new accounts to GRATIS with zeroed counters (no self-upgrade or role escalation)
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
-                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'lastLoginAt', 'createdAt']) &&
-                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'lastLoginAt', 'createdAt']) &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'displayName', 'planStatus',
+                         'totalVideoGratis', 'videoHariIni', 'videoMingguIni', 'videoBulanIni',
+                         'lastDayKey', 'lastWeekKey', 'lastMonthKey',
+                         'lastLoginAt', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'displayName', 'planStatus',
+                         'totalVideoGratis', 'videoHariIni', 'videoMingguIni', 'videoBulanIni',
+                         'lastDayKey', 'lastWeekKey', 'lastMonthKey',
+                         'lastLoginAt', 'createdAt'
+                       ]) &&
                        isValidUserProfile(incoming(), userId) &&
+                       incoming().planStatus == 'GRATIS' &&
+                       incoming().totalVideoGratis == 0 &&
+                       incoming().videoHariIni == 0 &&
+                       incoming().videoMingguIni == 0 &&
+                       incoming().videoBulanIni == 0 &&
                        incoming().createdAt <= request.time &&
                        incoming().lastLoginAt <= request.time;
 
-      allow update: if isOwner(userId) &&
-                       isValidId(userId) &&
+      allow update: if isValidId(userId) &&
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().lastLoginAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'lastLoginAt']);
+                       (
+                         // Verified admin can change user planStatus or reset usage counters
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'planStatus', 'totalVideoGratis', 'videoHariIni',
+                            'videoMingguIni', 'videoBulanIni',
+                            'lastDayKey', 'lastWeekKey', 'lastMonthKey',
+                            'email', 'displayName', 'lastLoginAt'
+                          ])) ||
+                         // Owner can update own profile metadata, migrate missing planStatus to GRATIS, or increment own quota strictly
+                         (isOwner(userId) &&
+                          (
+                            (!('planStatus' in existing()) &&
+                             incoming().planStatus == 'GRATIS' &&
+                             incoming().totalVideoGratis == 0 &&
+                             incoming().videoHariIni == 0 &&
+                             incoming().videoMingguIni == 0 &&
+                             incoming().videoBulanIni == 0) ||
+                            (('planStatus' in existing()) &&
+                             incoming().planStatus == existing().planStatus &&
+                             isValidOwnerQuotaTransition())
+                          ) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'email', 'displayName', 'lastLoginAt',
+                            'planStatus', 'totalVideoGratis', 'videoHariIni',
+                            'videoMingguIni', 'videoBulanIni',
+                            'lastDayKey', 'lastWeekKey', 'lastMonthKey'
+                          ]))
+                       );
 
       allow delete: if isAdmin() && isValidId(userId);
     }

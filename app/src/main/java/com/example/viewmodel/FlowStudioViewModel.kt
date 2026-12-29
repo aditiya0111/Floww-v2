@@ -17,7 +17,9 @@ import com.example.data.FlowRepository
 import com.example.data.GenerationMode
 import com.example.data.Ingredient
 import com.example.data.IngredientCategory
+import com.example.data.PlanStatus
 import com.example.data.Project
+import com.example.data.QuotaCheckResult
 import com.example.data.STYLE_PRESETS
 import com.example.data.AdminEntry
 import com.example.data.SceneShot
@@ -133,6 +135,9 @@ class FlowStudioViewModel(
     private val _isAgentBusy = MutableStateFlow(false)
     val isAgentBusy: StateFlow<Boolean> = _isAgentBusy.asStateFlow()
 
+    private val _showUpgradeDialog = MutableStateFlow(false)
+    val showUpgradeDialog: StateFlow<Boolean> = _showUpgradeDialog.asStateFlow()
+
     // --- Firestore Real-Time Streams with Two-Tier Unwrapping ---
     val projectsState: StateFlow<UiState<List<Project>>> = repository.observeProjects()
         .map<List<Project>, UiState<List<Project>>> { list ->
@@ -177,6 +182,11 @@ class FlowStudioViewModel(
     val studioConfigState: StateFlow<StudioConfig> = repository.observeStudioConfig()
         .catch { emit(StudioConfig()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), StudioConfig())
+
+    val currentUserProfile: StateFlow<UserProfile> = repository.observeCurrentUserProfile()
+        .map { it ?: UserProfile() }
+        .catch { emit(UserProfile()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UserProfile())
 
     val adminUsersState: StateFlow<UiState<List<UserProfile>>> = _isAdmin
         .flatMapLatest { allowed ->
@@ -275,6 +285,14 @@ class FlowStudioViewModel(
 
     fun dismissBanner() {
         _generationState.value = GenerationBannerState.Idle
+    }
+
+    fun openUpgradeDialog() {
+        _showUpgradeDialog.value = true
+    }
+
+    fun dismissUpgradeDialog() {
+        _showUpgradeDialog.value = false
     }
 
     fun selectProject(project: Project) {
@@ -384,6 +402,18 @@ class FlowStudioViewModel(
             return
         }
         viewModelScope.launch {
+            // Check video generation quota before calling AI model
+            when (val quotaResult = repository.checkCurrentUserQuota()) {
+                is QuotaCheckResult.Denied -> {
+                    _generationState.value = GenerationBannerState.Error(quotaResult.message)
+                    if (quotaResult.suggestUpgrade) {
+                        _showUpgradeDialog.value = true
+                    }
+                    return@launch
+                }
+                QuotaCheckResult.Allowed -> Unit
+            }
+
             val pid = _selectedProjectId.value ?: run {
                 val created = repository.createProject(
                     title = "Proyek Pertama",
@@ -472,6 +502,20 @@ class FlowStudioViewModel(
                     localImagePath = savedFileName,
                     versionNumber = 1L,
                 )
+                val quotaConsume = repository.consumeGenerationQuota()
+                quotaConsume.onFailure { err ->
+                    _generationState.value = GenerationBannerState.Error(
+                        err.localizedMessage ?: "Gagal mencatat pemakaian kuota video."
+                    )
+                    return@launch
+                }
+                if (quotaConsume.getOrNull() is QuotaCheckResult.Denied) {
+                    val denied = quotaConsume.getOrNull() as QuotaCheckResult.Denied
+                    _generationState.value = GenerationBannerState.Error(denied.message)
+                    if (denied.suggestUpgrade) _showUpgradeDialog.value = true
+                    return@launch
+                }
+
                 repository.addShot(pid, newShot)
                     .onSuccess { id ->
                         _activeShotId.value = id
@@ -717,6 +761,26 @@ class FlowStudioViewModel(
                     err.localizedMessage ?: "Gagal menyimpan pengaturan studio."
                 )
             }
+        }
+    }
+
+    fun updateUserPlan(targetUid: String, plan: PlanStatus, resetCounters: Boolean = false) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            repository.adminUpdateUserPlan(targetUid, plan, resetCounters)
+                .onSuccess {
+                    val msg = if (resetCounters) {
+                        "Paket ${plan.label} & kuota pengguna telah direset."
+                    } else {
+                        "Paket pengguna diperbarui ke ${plan.label}."
+                    }
+                    _generationState.value = GenerationBannerState.Notice(msg)
+                }
+                .onFailure { err ->
+                    _generationState.value = GenerationBannerState.Error(
+                        err.localizedMessage ?: "Gagal memperbarui paket pengguna."
+                    )
+                }
         }
     }
 

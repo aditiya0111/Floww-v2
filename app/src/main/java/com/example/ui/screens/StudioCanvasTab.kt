@@ -37,12 +37,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +58,10 @@ import com.example.data.FlowMediaStore
 import com.example.data.FlowModel
 import com.example.data.GenerationMode
 import com.example.data.Ingredient
+import com.example.data.PlanStatus
+import com.example.data.QuotaPolicy
 import com.example.data.SceneShot
+import com.example.data.UserProfile
 import com.example.ui.components.FlowMediaThumbnail
 import com.example.ui.components.MonoBadge
 import com.example.ui.components.ShimmerFrameBox
@@ -75,6 +80,7 @@ fun StudioCanvasTab(
     model: FlowModel,
     aspectRatio: FlowAspectRatio,
     stylePreset: String,
+    userProfile: UserProfile,
     bannerState: GenerationBannerState,
     onPromptChange: (String) -> Unit,
     onModeChange: (GenerationMode) -> Unit,
@@ -83,6 +89,7 @@ fun StudioCanvasTab(
     onClearAnchorFrame: () -> Unit,
     onInjectIngredient: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenUpgrade: () -> Unit,
     onEnhancePrompt: () -> Unit,
     onGenerateFrame: () -> Unit,
     onDeleteShot: (SceneShot) -> Unit,
@@ -95,6 +102,9 @@ fun StudioCanvasTab(
     val activeShot = shots.firstOrNull { it.id == activeShotId } ?: shots.firstOrNull()
     val anchorShot = shots.firstOrNull { it.id == anchorShotId }
     val isGenerating = bannerState is GenerationBannerState.Working
+    val usage = remember(userProfile) { QuotaPolicy.effectiveUsage(userProfile) }
+    val dailyLimit = usage.plan.dailyLimit
+    val dailyProgress = (usage.hariIni.toFloat() / dailyLimit.toFloat()).coerceIn(0f, 1f)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -266,6 +276,97 @@ fun StudioCanvasTab(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // --- Compact Plan & Quota Card ---
+        item {
+            val isAtLimit = usage.hariIni >= dailyLimit ||
+                (usage.plan == PlanStatus.GRATIS && usage.totalGratis >= 3L) ||
+                (usage.plan.weeklyLimit != null && usage.mingguIni >= usage.plan.weeklyLimit) ||
+                (usage.plan.monthlyLimit != null && usage.bulanIni >= usage.plan.monthlyLimit)
+            val secondaryMetric = when (usage.plan) {
+                PlanStatus.GRATIS -> "Total gratis ${usage.totalGratis}/3"
+                PlanStatus.HARIAN -> "Paket harian aktif"
+                PlanStatus.MINGGUAN -> "Minggu ini ${usage.mingguIni}/15"
+                PlanStatus.BULANAN_PRO -> "Bulan ini ${usage.bulanIni}/60"
+                PlanStatus.PREMIUM_VEO -> "Bulan ini ${usage.bulanIni}/20"
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (isAtLimit) MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                    else MaterialTheme.colorScheme.outline
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quota_status_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                MonoBadge(
+                                    text = usage.plan.label,
+                                    containerColor = if (usage.plan == PlanStatus.PREMIUM_VEO || usage.plan == PlanStatus.BULANAN_PRO)
+                                        MaterialTheme.colorScheme.tertiaryContainer
+                                    else MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = if (usage.plan == PlanStatus.PREMIUM_VEO || usage.plan == PlanStatus.BULANAN_PRO)
+                                        MaterialTheme.colorScheme.tertiary
+                                    else MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Hari ini ${usage.hariIni}/$dailyLimit · $secondaryMetric",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isAtLimit) MaterialTheme.colorScheme.error
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenUpgrade,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("open_upgrade_dialog_button"),
+                        ) {
+                            Text(
+                                text = if (usage.plan == PlanStatus.GRATIS) "Upgrade" else "Paket",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = { dailyProgress },
+                        color = if (isAtLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
                 }
             }
         }

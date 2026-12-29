@@ -422,7 +422,7 @@ class FlowRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    // --- User Profile Sync & Admin RBAC ---
+    // --- User Profile Sync, Quota Enforcement & Admin RBAC ---
     suspend fun syncCurrentUserProfile(): Result<Unit> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Belum masuk."))
         val uid = user.uid
@@ -432,20 +432,39 @@ class FlowRepository(private val db: FirebaseFirestore) {
             val snap = docRef.get().await()
             val email = user.email.orEmpty().take(160)
             val name = user.displayName.orEmpty().ifBlank { email.substringBefore("@") }.take(80)
+            val keys = QuotaPeriodKeys.current()
             if (snap.exists()) {
-                docRef.update(
-                    mapOf(
-                        "email" to email,
-                        "displayName" to name,
-                        "lastLoginAt" to FieldValue.serverTimestamp(),
-                    )
-                ).await()
+                val updates = mutableMapOf<String, Any>(
+                    "email" to email,
+                    "displayName" to name,
+                    "lastLoginAt" to FieldValue.serverTimestamp(),
+                )
+                if (!snap.contains("planStatus")) {
+                    // One-time migration for legacy profile documents missing quota fields
+                    updates["planStatus"] = PlanStatus.GRATIS.wire
+                    updates["totalVideoGratis"] = 0
+                    updates["videoHariIni"] = 0
+                    updates["videoMingguIni"] = 0
+                    updates["videoBulanIni"] = 0
+                    updates["lastDayKey"] = keys.dayKey
+                    updates["lastWeekKey"] = keys.weekKey
+                    updates["lastMonthKey"] = keys.monthKey
+                }
+                docRef.update(updates).await()
             } else {
                 docRef.set(
                     mapOf(
                         "userId" to uid,
                         "email" to email,
                         "displayName" to name,
+                        "planStatus" to PlanStatus.GRATIS.wire,
+                        "totalVideoGratis" to 0,
+                        "videoHariIni" to 0,
+                        "videoMingguIni" to 0,
+                        "videoBulanIni" to 0,
+                        "lastDayKey" to keys.dayKey,
+                        "lastWeekKey" to keys.weekKey,
+                        "lastMonthKey" to keys.monthKey,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "lastLoginAt" to FieldValue.serverTimestamp(),
                     )
@@ -456,6 +475,106 @@ class FlowRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeCurrentUserProfile(): Flow<UserProfile?> = flow {
+        val uid = requireUserId()
+        val path = "user_profiles/$uid"
+        emitAll(
+            db.collection("user_profiles").document(uid)
+                .snapshots()
+                .map { snap ->
+                    if (snap.exists()) {
+                        snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } else {
+                        null
+                    }
+                }
+                .catch { error -> logAndRethrow(error, OperationType.GET, path, uid) }
+        )
+    }
+
+    suspend fun checkCurrentUserQuota(): QuotaCheckResult {
+        val uid = auth.currentUser?.uid
+            ?: return QuotaCheckResult.Denied("Silakan masuk dengan Google terlebih dahulu.")
+        val docRef = db.collection("user_profiles").document(uid)
+        return try {
+            val snap = docRef.get().await()
+            if (!snap.exists()) {
+                syncCurrentUserProfile()
+                return QuotaCheckResult.Allowed
+            }
+            val profile = snap.toObject(UserProfile::class.java)
+                ?: UserProfile(userId = uid)
+            QuotaPolicy.evaluate(profile, QuotaPeriodKeys.current())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, docRef.path)
+            QuotaCheckResult.Denied(e.localizedMessage ?: "Gagal memeriksa kuota akun.")
+        }
+    }
+
+    suspend fun consumeGenerationQuota(): Result<QuotaCheckResult> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Silakan masuk dengan Google terlebih dahulu."))
+        val docRef = db.collection("user_profiles").document(uid)
+        return try {
+            val outcome = db.runTransaction { tx ->
+                val snap = tx.get(docRef)
+                val keys = QuotaPeriodKeys.current()
+                val profile = if (snap.exists()) {
+                    snap.toObject(UserProfile::class.java) ?: UserProfile(userId = uid)
+                } else {
+                    return@runTransaction QuotaCheckResult.Denied("Profil pengguna belum tersedia. Coba masuk ulang.")
+                }
+                val check = QuotaPolicy.evaluate(profile, keys)
+                if (check is QuotaCheckResult.Denied) {
+                    return@runTransaction check
+                }
+                tx.update(docRef, QuotaPolicy.buildIncrementUpdate(profile, keys))
+                QuotaCheckResult.Allowed
+            }.await()
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateUserPlan(
+        targetUid: String,
+        plan: PlanStatus,
+        resetCounters: Boolean = false,
+    ): Result<Unit> {
+        val cleanUid = targetUid.trim()
+        val path = "user_profiles/$cleanUid"
+        return try {
+            requireUserId()
+            require(cleanUid.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$"))) {
+                "Format UID tidak valid."
+            }
+            val updates = mutableMapOf<String, Any>("planStatus" to plan.wire)
+            if (resetCounters) {
+                val keys = QuotaPeriodKeys.current()
+                updates["totalVideoGratis"] = 0
+                updates["videoHariIni"] = 0
+                updates["videoMingguIni"] = 0
+                updates["videoBulanIni"] = 0
+                updates["lastDayKey"] = keys.dayKey
+                updates["lastWeekKey"] = keys.weekKey
+                updates["lastMonthKey"] = keys.monthKey
+            }
+            db.collection("user_profiles").document(cleanUid).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

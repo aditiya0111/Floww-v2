@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -48,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AdminEntry
 import com.example.data.FlowModel
+import com.example.data.PlanStatus
+import com.example.data.QuotaPolicy
 import com.example.data.STYLE_PRESETS
 import com.example.data.StudioConfig
 import com.example.data.UserProfile
@@ -67,6 +70,7 @@ fun AdminPanelTab(
     onSaveStudioConfig: (FlowModel, String, String, Boolean) -> Unit,
     onGrantAdmin: (String, String) -> Unit,
     onRevokeAdmin: (String) -> Unit,
+    onUpdateUserPlan: (String, PlanStatus, Boolean) -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -348,45 +352,90 @@ fun AdminPanelTab(
         items(users, key = { "usr_${it.userId.ifBlank { it.id }}" }) { profile ->
             val targetUid = profile.userId.ifBlank { profile.id }
             val alreadyAdmin = targetUid in adminUidSet
+            val usage = remember(profile) { QuotaPolicy.effectiveUsage(profile) }
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_user_card_$targetUid"),
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = profile.displayName.ifBlank { profile.email },
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = profile.email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (alreadyAdmin || targetUid == currentUserUid) {
-                        MonoBadge(
-                            text = if (targetUid == currentUserUid) "Anda" else "Admin",
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.tertiary,
-                        )
-                    } else {
-                        OutlinedButton(
-                            onClick = { onGrantAdmin(targetUid, profile.email.ifBlank { profile.displayName }) },
-                            modifier = Modifier.height(48.dp),
-                        ) {
-                            Text("Jadikan Admin")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = profile.displayName.ifBlank { profile.email },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = profile.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "H: ${usage.hariIni}/${usage.plan.dailyLimit} · M: ${usage.mingguIni} · B: ${usage.bulanIni} · Gratis: ${usage.totalGratis}/3",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
+                        if (alreadyAdmin || targetUid == currentUserUid) {
+                            MonoBadge(
+                                text = if (targetUid == currentUserUid) "Anda" else "Admin",
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.tertiary,
+                            )
+                        } else {
+                            OutlinedButton(
+                                onClick = { onGrantAdmin(targetUid, profile.email.ifBlank { profile.displayName }) },
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                Text("Jadikan Admin")
+                            }
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        PlanStatus.entries.forEach { plan ->
+                            val selected = plan == usage.plan
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateUserPlan(targetUid, plan, false) },
+                                label = { Text(plan.label, style = MaterialTheme.typography.labelSmall) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                ),
+                                modifier = Modifier.testTag("admin_plan_chip_${targetUid}_${plan.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { onUpdateUserPlan(targetUid, usage.plan, true) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_reset_quota_button_$targetUid"),
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reset Kuota (${usage.plan.label})")
                     }
                 }
             }

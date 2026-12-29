@@ -86,16 +86,33 @@
     },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private user metadata record isolated to owner and verified admins. Contains no client-mutable role fields.",
+      "description": "Private user metadata and subscription quota record isolated to owner and verified admins.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
         "email": { "type": "string", "description": "Authenticated Google email address." },
         "displayName": { "type": "string", "description": "User display name (0-80 chars)." },
+        "planStatus": {
+          "type": "string",
+          "enum": ["GRATIS", "HARIAN", "MINGGUAN", "BULANAN PRO", "PREMIUM Veo"],
+          "description": "Subscription tier (owner cannot self-upgrade; admin-managed)."
+        },
+        "totalVideoGratis": { "type": "integer", "description": "Lifetime free-tier generations consumed (never resets)." },
+        "videoHariIni": { "type": "integer", "description": "Generations consumed today." },
+        "videoMingguIni": { "type": "integer", "description": "Generations consumed this week." },
+        "videoBulanIni": { "type": "integer", "description": "Generations consumed this month." },
+        "lastDayKey": { "type": "string", "description": "Current day bucket key (YYYY-MM-DD)." },
+        "lastWeekKey": { "type": "string", "description": "Current week bucket key (YYYY-Www)." },
+        "lastMonthKey": { "type": "string", "description": "Current month bucket key (YYYY-MM)." },
         "lastLoginAt": { "type": "string", "format": "date-time", "description": "Last sign-in timestamp." },
         "createdAt": { "type": "string", "format": "date-time", "description": "First sign-in timestamp." }
       },
-      "required": ["userId", "email", "displayName", "lastLoginAt", "createdAt"]
+      "required": [
+        "userId", "email", "displayName", "planStatus",
+        "totalVideoGratis", "videoHariIni", "videoMingguIni", "videoBulanIni",
+        "lastDayKey", "lastWeekKey", "lastMonthKey",
+        "lastLoginAt", "createdAt"
+      ]
     },
     "AdminEntry": {
       "title": "AdminEntry",

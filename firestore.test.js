@@ -162,6 +162,25 @@ test("Shots enforce projectId parity, trim bounds, orderIndex, and cross-user is
   await assertFails(bobShotsRef.doc("shot_1").update({ title: "Hacked" }));
 });
 
+function sampleUserProfile(uid, email, displayName, ts, overrides = {}) {
+  return {
+    userId: uid,
+    email,
+    displayName,
+    planStatus: "GRATIS",
+    totalVideoGratis: 0,
+    videoHariIni: 0,
+    videoMingguIni: 0,
+    videoBulanIni: 0,
+    lastDayKey: "2026-12-28",
+    lastWeekKey: "2026-W52",
+    lastMonthKey: "2026-12",
+    lastLoginAt: ts,
+    createdAt: ts,
+    ...overrides,
+  };
+}
+
 test("Admin security: spoofed unverified email and regular users are strictly denied", async () => {
   const ts = new Date(Date.now() - 3000);
   const alice = testEnv.authenticatedContext(ALICE_UID, {
@@ -173,26 +192,101 @@ test("Admin security: spoofed unverified email and regular users are strictly de
     email_verified: false,
   }).firestore();
 
-  // Regular user cannot self-assign role or write /admins or /studio_config
+  // Regular user cannot self-assign role or start with PRO plan
   await assertFails(
     alice.collection("user_profiles").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      email: "alice@example.com",
-      displayName: "Alice",
+      ...sampleUserProfile(ALICE_UID, "alice@example.com", "Alice", ts),
       role: "admin",
-      lastLoginAt: ts,
-      createdAt: ts,
     })
   );
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).set(
+      sampleUserProfile(ALICE_UID, "alice@example.com", "Alice", ts, { planStatus: "BULANAN PRO" })
+    )
+  );
+  // Valid GRATIS init succeeds
   await assertSucceeds(
-    alice.collection("user_profiles").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      email: "alice@example.com",
-      displayName: "Alice",
+    alice.collection("user_profiles").doc(ALICE_UID).set(
+      sampleUserProfile(ALICE_UID, "alice@example.com", "Alice", ts)
+    )
+  );
+  // Owner CANNOT self-upgrade planStatus
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      planStatus: "PREMIUM Veo",
       lastLoginAt: ts,
-      createdAt: ts,
     })
   );
+  // Owner CAN increment quota by +1 on same day
+  await assertSucceeds(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 1,
+      videoHariIni: 1,
+      videoMingguIni: 1,
+      videoBulanIni: 1,
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CANNOT decrease totalVideoGratis or reset counter on same day
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 0,
+      videoHariIni: 0,
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CAN roll over videoHariIni when advancing to a strictly newer day key
+  await assertSucceeds(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 2,
+      videoHariIni: 1,
+      videoMingguIni: 2,
+      videoBulanIni: 2,
+      lastDayKey: "2026-12-29",
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CANNOT exceed GRATIS daily limit (1/day) even via +1 increment
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 3,
+      videoHariIni: 2,
+      videoMingguIni: 3,
+      videoBulanIni: 3,
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CAN use 3rd free video on a newer day
+  await assertSucceeds(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 3,
+      videoHariIni: 1,
+      videoMingguIni: 3,
+      videoBulanIni: 3,
+      lastDayKey: "2026-12-30",
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CANNOT exceed GRATIS total cap (3 lifetime) even on a new day
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      totalVideoGratis: 4,
+      videoHariIni: 1,
+      videoMingguIni: 4,
+      videoBulanIni: 4,
+      lastDayKey: "2026-12-31",
+      lastLoginAt: ts,
+    })
+  );
+  // Owner CANNOT rewind day key backward to cheat daily limit
+  await assertFails(
+    alice.collection("user_profiles").doc(ALICE_UID).update({
+      videoHariIni: 0,
+      lastDayKey: "2026-12-20",
+      lastLoginAt: ts,
+    })
+  );
+
   await assertFails(alice.collection("user_profiles").get());
   await assertFails(alice.collection("admins").get());
   await assertFails(
@@ -233,7 +327,7 @@ test("Admin security: spoofed unverified email and regular users are strictly de
   await assertSucceeds(alice.collection("studio_config").doc("global").get());
 });
 
-test("Verified admin can manage /admins, /studio_config/global, and list /user_profiles", async () => {
+test("Verified admin can upgrade user planStatus, manage /admins, /studio_config/global, and list /user_profiles", async () => {
   const ts = new Date(Date.now() - 3000);
   const admin = testEnv.authenticatedContext(ADMIN_UID, {
     email: ADMIN_EMAIL,
@@ -245,17 +339,26 @@ test("Verified admin can manage /admins, /studio_config/global, and list /user_p
   }).firestore();
 
   await assertSucceeds(
-    alice.collection("user_profiles").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      email: "alice@example.com",
-      displayName: "Alice",
-      lastLoginAt: ts,
-      createdAt: ts,
-    })
+    alice.collection("user_profiles").doc(ALICE_UID).set(
+      sampleUserProfile(ALICE_UID, "alice@example.com", "Alice", ts)
+    )
   );
 
-  // Verified admin lists users
+  // Verified admin lists users and upgrades Alice to BULANAN PRO and PREMIUM Veo
   await assertSucceeds(admin.collection("user_profiles").get());
+  await assertSucceeds(
+    admin.collection("user_profiles").doc(ALICE_UID).update({
+      planStatus: "BULANAN PRO",
+      lastLoginAt: ts,
+    })
+  );
+  await assertSucceeds(
+    admin.collection("user_profiles").doc(ALICE_UID).update({
+      planStatus: "PREMIUM Veo",
+      videoHariIni: 0,
+      lastLoginAt: ts,
+    })
+  );
 
   // Verified admin updates global studio config
   await assertSucceeds(
@@ -279,7 +382,6 @@ test("Verified admin can manage /admins, /studio_config/global, and list /user_p
     })
   );
 
-  // Promoted Alice now passes isAdmin() via /admins/{uid}
   await assertSucceeds(alice.collection("user_profiles").get());
   await assertSucceeds(alice.collection("admins").get());
   await assertSucceeds(admin.collection("admins").doc(ALICE_UID).delete());

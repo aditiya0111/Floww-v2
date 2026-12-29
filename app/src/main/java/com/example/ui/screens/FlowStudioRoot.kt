@@ -77,10 +77,12 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.auth.signOut
+import com.example.data.PlanStatus
 import com.example.data.Project
 import com.example.data.UiState
 import com.example.ui.components.FlowBrandMark
 import com.example.ui.components.GenerationSettingsSheet
+import com.example.ui.components.MonoBadge
 import com.example.viewmodel.FlowStudioViewModel
 import com.example.viewmodel.FlowTab
 
@@ -116,6 +118,8 @@ fun FlowStudioRoot(
     val isAgentBusy by viewModel.isAgentBusy.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val studioConfig by viewModel.studioConfigState.collectAsStateWithLifecycle()
+    val currentUserProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val showUpgradeDialog by viewModel.showUpgradeDialog.collectAsStateWithLifecycle()
     val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
     val adminEntriesState by viewModel.adminEntriesState.collectAsStateWithLifecycle()
 
@@ -292,6 +296,7 @@ fun FlowStudioRoot(
                     model = model,
                     aspectRatio = aspectRatio,
                     stylePreset = stylePreset,
+                    userProfile = currentUserProfile,
                     bannerState = bannerState,
                     onPromptChange = viewModel::updatePrompt,
                     onModeChange = viewModel::setMode,
@@ -300,6 +305,7 @@ fun FlowStudioRoot(
                     onClearAnchorFrame = viewModel::clearAnchorFrame,
                     onInjectIngredient = viewModel::injectIngredientHandle,
                     onOpenSettings = { showSettingsSheet = true },
+                    onOpenUpgrade = viewModel::openUpgradeDialog,
                     onEnhancePrompt = viewModel::enhanceCurrentPrompt,
                     onGenerateFrame = viewModel::generateSceneFrame,
                     onDeleteShot = viewModel::deleteShot,
@@ -349,6 +355,7 @@ fun FlowStudioRoot(
                         onSaveStudioConfig = viewModel::saveStudioConfig,
                         onGrantAdmin = viewModel::grantAdminAccess,
                         onRevokeAdmin = viewModel::revokeAdminAccess,
+                        onUpdateUserPlan = viewModel::updateUserPlan,
                         onDismissBanner = viewModel::dismissBanner,
                         modifier = contentMod,
                     )
@@ -503,6 +510,13 @@ fun FlowStudioRoot(
             onDismiss = { showCreateProjectDialog = false },
         )
     }
+
+    if (showUpgradeDialog) {
+        UpgradePlansDialog(
+            currentPlan = PlanStatus.fromWire(currentUserProfile.planStatus),
+            onDismiss = viewModel::dismissUpgradeDialog,
+        )
+    }
 }
 
 private fun tabIcon(tab: FlowTab, selected: Boolean) = when (tab) {
@@ -632,6 +646,74 @@ private fun CreateProjectDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+    )
+}
+
+@Composable
+private fun UpgradePlansDialog(
+    currentPlan: PlanStatus,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("Paket & Kuota Video") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Kuota diatur aman di server. Hubungi Admin Flow Studio untuk aktivasi atau upgrade paket Anda.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PlanStatus.entries.forEach { plan ->
+                    val isCurrent = plan == currentPlan
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = plan.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = plan.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (isCurrent) {
+                                MonoBadge(
+                                    text = "AKTIF",
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("close_upgrade_dialog_button"),
+            ) {
+                Text("Mengerti")
+            }
         },
     )
 }
