@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Videocam
@@ -79,6 +80,8 @@ fun ProductAnalyzerPanel(
     onSendPromptToStudio: (String) -> Unit,
     onToggleVoiceover: (Boolean) -> Unit,
     onGenerateDemoVideo: () -> Unit,
+    isVeoConfigured: Boolean,
+    onGenerateVeoVideo: () -> Unit,
     onShowDemoVideoPreview: () -> Unit,
     onDismissDemoVideoPreview: () -> Unit,
     onSaveDemoVideo: ((Boolean, String) -> Unit) -> Unit,
@@ -279,6 +282,8 @@ fun ProductAnalyzerPanel(
                             demoIncludeVoiceover = demoIncludeVoiceover,
                             onToggleVoiceover = onToggleVoiceover,
                             onGenerateDemoVideo = onGenerateDemoVideo,
+                            isVeoConfigured = isVeoConfigured,
+                            onGenerateVeoVideo = onGenerateVeoVideo,
                             onShowDemoVideoPreview = onShowDemoVideoPreview,
                             onCopy = { label, text -> copyText(context, label, text) },
                             onSendToStudio = onSendPromptToStudio,
@@ -324,6 +329,8 @@ private fun SimpleProductResult(
     demoIncludeVoiceover: Boolean,
     onToggleVoiceover: (Boolean) -> Unit,
     onGenerateDemoVideo: () -> Unit,
+    isVeoConfigured: Boolean,
+    onGenerateVeoVideo: () -> Unit,
     onShowDemoVideoPreview: () -> Unit,
     onCopy: (String, String) -> Unit,
     onSendToStudio: (String) -> Unit,
@@ -524,6 +531,40 @@ private fun SimpleProductResult(
                             else "Buat Video Demo (.mp4)"
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onGenerateVeoVideo,
+                    enabled = !isRendering,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (isRendering) 0.35f else 0.7f),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("generate_veo_video_button"),
+                ) {
+                    Icon(
+                        Icons.Rounded.MovieFilter,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Render Video AI (Veo)",
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                if (!isVeoConfigured) {
+                    Text(
+                        text = "Veo memerlukan backend Cloud Functions aktif (VEO_BACKEND_URL) & akun PREMIUM Veo / Admin.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 if (demoVideoState is DemoVideoUiState.Rendering) {

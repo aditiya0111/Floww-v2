@@ -30,6 +30,7 @@ import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.media.DemoVideoRenderer
 import com.example.media.DemoVideoStorage
+import com.example.media.VeoBackendClient
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import java.io.File
@@ -870,6 +871,76 @@ class FlowStudioViewModel(
                 Log.e(TAG, "generateDemoVideo failed", e)
                 _demoVideoState.value = DemoVideoUiState.Error(
                     e.localizedMessage ?: "Gagal membuat video demo."
+                )
+            }
+        }
+    }
+
+    fun isVeoBackendConfigured(): Boolean = VeoBackendClient.isConfigured()
+
+    fun generateVeoProductVideo() {
+        val uri = _productImageUri.value ?: run {
+            _demoVideoState.value = DemoVideoUiState.Error("Pilih foto produk terlebih dahulu.")
+            return
+        }
+        val analysis = (_productAnalysisState.value as? ProductAnalysisUiState.Success)?.data ?: run {
+            _demoVideoState.value = DemoVideoUiState.Error("Analisa foto produk terlebih dahulu.")
+            return
+        }
+        if (_demoVideoState.value is DemoVideoUiState.Rendering) return
+        if (isGuestMode) {
+            _demoVideoState.value = DemoVideoUiState.Error(
+                "Login Google dengan paket PREMIUM Veo atau Admin untuk memakai render Veo."
+            )
+            return
+        }
+        if (!VeoBackendClient.isConfigured()) {
+            _demoVideoState.value = DemoVideoUiState.Error(
+                "Backend Veo belum dihubungkan. Ikuti panduan docs/VEO_SETUP.md lalu isi VEO_BACKEND_URL."
+            )
+            return
+        }
+
+        val prompt = analysis.scenePromptIdea.ifBlank {
+            buildString {
+                append("Vertical 9:16 commercial product video for ${analysis.productName}. ")
+                analysis.hooks.firstOrNull()?.takeIf { it.isNotBlank() }?.let { append("$it. ") }
+                append(analysis.solution)
+            }
+        }
+
+        viewModelScope.launch {
+            _demoVideoState.value = DemoVideoUiState.Rendering(0.04f, "Menyiapkan foto untuk Veo...")
+            try {
+                val bitmap = mediaStore.loadBitmapFromUri(uri, maxEdge = 1024)
+                val rendered = try {
+                    VeoBackendClient.generateProductVideo(
+                        context = mediaStore.applicationContext,
+                        prompt = prompt,
+                        referenceBitmap = bitmap,
+                        aspectRatio = "9:16",
+                        durationSeconds = 6,
+                        onStatus = { progress, label ->
+                            _demoVideoState.value = DemoVideoUiState.Rendering(progress, label)
+                        },
+                    )
+                } finally {
+                    if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
+                }
+                _demoVideoState.value = DemoVideoUiState.Ready(
+                    file = rendered.file,
+                    hasAudio = true,
+                    durationSec = rendered.durationSec,
+                    isSavedToGallery = false,
+                    fallbackNote = "Video AI dibuat oleh ${rendered.model}.",
+                    showPreview = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "generateVeoProductVideo failed", e)
+                _demoVideoState.value = DemoVideoUiState.Error(
+                    e.localizedMessage ?: "Gagal merender video AI dengan Veo."
                 )
             }
         }

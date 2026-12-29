@@ -20,6 +20,11 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val veoBackendUrl = (System.getenv("VEO_BACKEND_URL")
+      ?: project.findProperty("VEO_BACKEND_URL")?.toString()
+      ?: "").trim().replace("\\", "\\\\").replace("\"", "\\\"")
+    buildConfigField("String", "VEO_BACKEND_URL", "\"$veoBackendUrl\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

@@ -166,6 +166,8 @@ jobs:
 
       - name: Build Debug APK (assembleDebug)
         working-directory: ${{ steps.detect.outputs.project_dir }}
+        env:
+          VEO_BACKEND_URL: ${{ vars.VEO_BACKEND_URL || secrets.VEO_BACKEND_URL }}
         shell: bash
         run: |
           set -o pipefail
