@@ -25,6 +25,7 @@ import com.example.ui.screens.FlowStudioRoot
 import com.example.ui.theme.FlowStudioTheme
 import com.example.viewmodel.FlowStudioViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
@@ -54,9 +55,10 @@ class MainActivity : ComponentActivity() {
         val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
         val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val firebaseReady = FirebaseApp.getApps(this).isNotEmpty()
         Log.i(
             BOOT_LOG_TAG,
-            "Flow Studio start: appId=${BuildConfig.APPLICATION_ID}, version=${BuildConfig.VERSION_NAME}, debug=${BuildConfig.DEBUG}, internet=$hasInternet, validated=$isValidated",
+            "Flow Studio start: appId=${BuildConfig.APPLICATION_ID}, version=${BuildConfig.VERSION_NAME}, debug=${BuildConfig.DEBUG}, firebaseReady=$firebaseReady, internet=$hasInternet, validated=$isValidated",
         )
     }
 }
@@ -64,24 +66,35 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun FlowAppContent() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isGuestMode by remember {
+    val isFirebaseReady = remember(context) {
+        FirebaseApp.getApps(context).isNotEmpty()
+    }
+    var currentUser by remember(isFirebaseReady) {
+        mutableStateOf(if (isFirebaseReady) Firebase.auth.currentUser else null)
+    }
+    var isGuestMode by remember(isFirebaseReady) {
         mutableStateOf(
-            Firebase.auth.currentUser == null && GuestLocalRepository.isGuestSessionActive(context)
+            !isFirebaseReady ||
+                (Firebase.auth.currentUser == null && GuestLocalRepository.isGuestSessionActive(context))
         )
     }
     var requestedAdminLogin by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) {
-                isGuestMode = false
-                GuestLocalRepository.setGuestSessionActive(context, false)
+    DisposableEffect(isFirebaseReady) {
+        if (!isFirebaseReady) {
+            Log.w(BOOT_LOG_TAG, "FirebaseApp not initialized (google-services.json missing); opening Guest Mode.")
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) {
+                    isGuestMode = false
+                    GuestLocalRepository.setGuestSessionActive(context, false)
+                }
             }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -94,7 +107,7 @@ private fun FlowAppContent() {
                 requestedAdminLogin = isAdminFlow
                 isGuestMode = false
                 GuestLocalRepository.setGuestSessionActive(context, false)
-                currentUser = Firebase.auth.currentUser
+                currentUser = if (isFirebaseReady) Firebase.auth.currentUser else null
             },
             onContinueAsGuest = {
                 requestedAdminLogin = false
@@ -121,15 +134,17 @@ private fun FlowAppContent() {
                 userEmail = null,
                 isGuestMode = true,
                 onGoogleSignInSuccess = {
-                    requestedAdminLogin = false
-                    isGuestMode = false
-                    GuestLocalRepository.setGuestSessionActive(context, false)
-                    currentUser = Firebase.auth.currentUser
+                    if (isFirebaseReady) {
+                        requestedAdminLogin = false
+                        isGuestMode = false
+                        GuestLocalRepository.setGuestSessionActive(context, false)
+                        currentUser = Firebase.auth.currentUser
+                    }
                 },
                 onSignedOut = {
                     requestedAdminLogin = false
-                    GuestLocalRepository.setGuestSessionActive(context, false)
-                    isGuestMode = false
+                    GuestLocalRepository.setGuestSessionActive(context, !isFirebaseReady)
+                    isGuestMode = !isFirebaseReady
                 },
             )
         }

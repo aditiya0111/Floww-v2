@@ -1,5 +1,7 @@
 (() => {
+  const DEFAULT_REPO = "aditiya0111/Floww-v2";
   const STORAGE_KEY = "flow_studio_github_repo";
+  const TOKEN_SESSION_KEY = "flow_studio_github_token";
   const REPO_PATTERN = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 
   const el = {
@@ -17,6 +19,8 @@
     releaseBody: document.getElementById("release-body"),
     repoInput: document.getElementById("repo-input"),
     repoSyncBtn: document.getElementById("repo-sync-btn"),
+    tokenInput: document.getElementById("token-input"),
+    tokenClearBtn: document.getElementById("token-clear-btn"),
     repoCaption: document.getElementById("repo-caption"),
     footerMeta: document.getElementById("footer-sync-meta"),
     copyDanaBtn: document.getElementById("copy-dana-btn"),
@@ -30,13 +34,13 @@
     errorHomeBtn: document.getElementById("error-home-btn"),
   };
 
-  let lastRepoAttempt = "";
+  let lastRepoAttempt = DEFAULT_REPO;
   const diagnosticLines = [];
 
   function logDiag(level, message) {
     const line = `[FlowWeb] ${message}`;
     diagnosticLines.push(line);
-    if (diagnosticLines.length > 6) diagnosticLines.shift();
+    if (diagnosticLines.length > 8) diagnosticLines.shift();
     if (level === "error") console.error(line);
     else if (level === "warn") console.warn(line);
     else console.info(line);
@@ -55,7 +59,29 @@
   }
 
   function isValidSafeGithubUrl(url) {
-    return typeof url === "string" && url.startsWith("https://github.com/");
+    return (
+      typeof url === "string" &&
+      (url.startsWith("https://github.com/") || url.startsWith("https://api.github.com/"))
+    );
+  }
+
+  function getSessionToken() {
+    const fromInput = el.tokenInput ? el.tokenInput.value.trim() : "";
+    if (fromInput) {
+      sessionStorage.setItem(TOKEN_SESSION_KEY, fromInput);
+      return fromInput;
+    }
+    return (sessionStorage.getItem(TOKEN_SESSION_KEY) || "").trim();
+  }
+
+  function buildGithubHeaders(token) {
+    const headers = {
+      Accept: "application/vnd.github+json",
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
   }
 
   function formatBytes(bytes) {
@@ -107,7 +133,7 @@
 
     const saved = (localStorage.getItem(STORAGE_KEY) || "").trim();
     if (REPO_PATTERN.test(saved)) return saved;
-    return "";
+    return DEFAULT_REPO;
   }
 
   async function loadMetaFile() {
@@ -131,7 +157,7 @@
     hideErrorPanel();
 
     if (!REPO_PATTERN.test(clean)) {
-      setStatus("error", "Masukkan repo GitHub (format: username/repo)");
+      setStatus("error", "Format repo tidak valid (contoh: aditiya0111/Floww-v2)");
       el.downloadBtn.setAttribute("aria-disabled", "true");
       el.downloadBtn.setAttribute("href", "#");
       el.repoCaption.textContent = "Contoh: aditiya0111/Floww-v2 — lalu tekan Sync.";
@@ -139,13 +165,16 @@
     }
 
     el.repoInput.value = clean;
-    const releasesPage = `https://github.com/${clean}/releases/latest`;
-    const directApkFallback = `https://github.com/${clean}/releases/latest/download/app-debug.apk`;
+    const token = getSessionToken();
+    const headers = buildGithubHeaders(token);
+    const releasesPage = `https://github.com/${clean}/releases/tag/latest-apk`;
 
     el.githubBtn.setAttribute("href", releasesPage);
-    el.downloadBtn.setAttribute("href", directApkFallback);
-    el.downloadBtn.setAttribute("aria-disabled", "false");
-    el.repoCaption.textContent = `Terhubung ke github.com/${clean}`;
+    el.downloadBtn.setAttribute("aria-disabled", "true");
+    el.downloadBtn.setAttribute("href", "#");
+    el.repoCaption.textContent = token
+      ? `Terhubung ke github.com/${clean} (menggunakan token sesi)`
+      : `Terhubung ke github.com/${clean} (mode publik tanpa token)`;
     setStatus("loading", `Menyinkronkan rilis ${clean}...`);
 
     const endpoints = [
@@ -154,56 +183,91 @@
     ];
 
     let releaseData = null;
-    let saw404 = false;
+    let lastHttpStatus = 0;
+
     for (const url of endpoints) {
       try {
         const res = await fetch(url, {
-          headers: { Accept: "application/vnd.github+json" },
+          method: "GET",
+          headers,
           cache: "no-store",
         });
+
         if (res.ok) {
           releaseData = await res.json();
           logDiag("info", `Berhasil memuat rilis dari ${url}`);
           break;
         }
-        if (res.status === 404) saw404 = true;
-        logDiag("warn", `HTTP ${res.status} (${res.statusText || "Not Found"}) pada URL: ${url}`);
+
+        lastHttpStatus = res.status;
+        if (res.status === 401 || res.status === 403) {
+          logDiag("error", `HTTP ${res.status} pada ${url} — Token tidak valid atau tidak memiliki akses`);
+          setStatus("error", "Token tidak valid atau tidak memiliki akses");
+          el.releaseBody.textContent = "Token tidak valid atau tidak memiliki akses.";
+          showErrorPanel(
+            "Token tidak valid atau tidak memiliki akses",
+            "Periksa kembali GitHub Token Anda (scope repo/contents read) atau pastikan repository sudah dapat diakses, lalu tekan Coba Lagi."
+          );
+          return;
+        }
+
+        if (res.status === 404) {
+          logDiag("warn", `HTTP 404 pada ${url} — Release belum tersedia, jalankan workflow`);
+        } else {
+          logDiag("warn", `HTTP ${res.status} (${res.statusText || "Error"}) pada ${url}`);
+        }
       } catch (err) {
-        logDiag("error", `Network error pada URL: ${url} — ${err && err.message ? err.message : err}`);
+        logDiag("error", `Gagal terhubung ke ${url}: ${err && err.message ? err.message : err}`);
       }
     }
 
     if (!releaseData) {
-      setStatus("error", `Rilis ${clean} belum ditemukan / Private`);
-      el.releaseTag.textContent = "latest-apk";
-      el.releaseBody.textContent =
-        "Rilis APK belum tersedia dari GitHub API. Pastikan workflow Build & Publish Android APK sudah berjalan sukses.";
-      el.downloadHint.textContent = `Tautan fallback: ${clean}/releases/latest.`;
-      showErrorPanel(
-        saw404 ? "Rilis APK belum ditemukan (404)" : "Gagal menghubungi GitHub API",
-        saw404
-          ? "Tag rilis 'latest-apk' belum ada atau repositori bersifat Private. Jalankan workflow GitHub Actions lalu klik Coba Lagi."
-          : "Tidak dapat menghubungi api.github.com. Periksa koneksi internet Anda lalu klik Coba Lagi."
-      );
+      if (lastHttpStatus === 404) {
+        setStatus("error", "Release belum tersedia, jalankan workflow");
+        el.releaseTag.textContent = "latest-apk";
+        el.releaseBody.textContent = "Release belum tersedia, jalankan workflow Build & Publish Android APK di GitHub Actions.";
+        el.downloadHint.textContent = "Setelah workflow hijau, tekan Coba Lagi untuk mengambil APK terbaru.";
+        showErrorPanel(
+          "Release belum tersedia, jalankan workflow",
+          "Tag rilis 'latest-apk' belum ditemukan pada GitHub API. Jalankan workflow 'Build & Publish Android APK' di GitHub Actions (atau masukkan token jika repo Private), lalu tekan Coba Lagi."
+        );
+      } else {
+        setStatus("error", "Gagal menghubungi GitHub API");
+        el.releaseBody.textContent = "Tidak dapat menghubungi api.github.com. Periksa koneksi internet Anda lalu tekan Coba Lagi.";
+        showErrorPanel(
+          "Gagal menghubungi GitHub API",
+          "Periksa koneksi internet Anda dan pastikan GitHub API tidak diblokir, lalu tekan Coba Lagi."
+        );
+      }
       return;
     }
 
     const assets = Array.isArray(releaseData.assets) ? releaseData.assets : [];
-    const apkAsset = assets.find(
-      (a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk")
-    );
+    const apkAsset =
+      assets.find((a) => typeof a.name === "string" && a.name.toLowerCase() === "app-debug.apk") ||
+      assets.find((a) => typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"));
 
     if (apkAsset && isValidSafeGithubUrl(apkAsset.browser_download_url)) {
       el.downloadBtn.setAttribute("href", apkAsset.browser_download_url);
+      el.downloadBtn.setAttribute("aria-disabled", "false");
       el.downloadLabel.textContent = `Download ${apkAsset.name}`;
       el.releaseFile.textContent = apkAsset.name;
       el.releaseSize.textContent = formatBytes(apkAsset.size);
       el.releaseDownloads.textContent = String(apkAsset.download_count ?? 0);
+      el.downloadHint.textContent = `Tersinkronisasi dengan ${clean} (${releaseData.tag_name || "latest-apk"}).`;
+      setStatus("synced", `Tersinkronisasi · ${clean}`);
     } else {
-      logDiag("warn", `Aset .apk tidak ditemukan di rilis ${releaseData.tag_name || "latest-apk"}`);
-      el.releaseFile.textContent = "app-debug.apk";
+      logDiag("warn", `Asset APK tidak ditemukan di rilis ${releaseData.tag_name || "latest-apk"}`);
+      el.downloadBtn.setAttribute("aria-disabled", "true");
+      el.downloadBtn.setAttribute("href", "#");
+      el.releaseFile.textContent = "app-debug.apk (belum ada)";
       el.releaseSize.textContent = "—";
       el.releaseDownloads.textContent = "—";
+      setStatus("error", "Release ditemukan, tetapi file app-debug.apk belum ada");
+      showErrorPanel(
+        "Release belum memiliki file APK",
+        "Tag rilis sudah ada, tetapi asset app-debug.apk belum terunggah. Jalankan ulang workflow 'Build & Publish Android APK' lalu tekan Coba Lagi."
+      );
     }
 
     if (isValidSafeGithubUrl(releaseData.html_url)) {
@@ -213,8 +277,6 @@
     el.releaseTag.textContent = releaseData.tag_name || "latest-apk";
     el.releaseDate.textContent = formatDate(releaseData.published_at || releaseData.created_at);
     el.releaseBody.textContent = (releaseData.body || "Build APK otomatis dari GitHub Actions.").trim();
-    el.downloadHint.textContent = `Tersinkronisasi dengan ${clean} (${el.releaseTag.textContent}).`;
-    setStatus("synced", `Tersinkronisasi · ${clean}`);
   }
 
   function setupResourceErrorLogging() {
@@ -224,10 +286,10 @@
         const target = event.target;
         if (target && target !== window) {
           const url = target.src || target.href || "(aset tidak diketahui)";
-          logDiag("error", `Aset gagal dimuat (kemungkinan 404): ${url}`);
+          logDiag("error", `Aset gagal dimuat: ${url}`);
           showErrorPanel(
             "Ada aset halaman yang gagal dimuat",
-            "Salah satu file gambar/CSS/JS tidak ditemukan. Muat ulang halaman atau kembali ke beranda."
+            "Salah satu file gambar/CSS/JS tidak ditemukan. Tekan Coba Lagi untuk memuat ulang halaman."
           );
         }
       },
@@ -263,6 +325,11 @@
     setupResourceErrorLogging();
     setupCopyDana();
 
+    const savedToken = (sessionStorage.getItem(TOKEN_SESSION_KEY) || "").trim();
+    if (el.tokenInput && savedToken) {
+      el.tokenInput.value = savedToken;
+    }
+
     el.errorHomeBtn.setAttribute("href", computeHomeUrl());
     el.errorRetryBtn.addEventListener("click", () => {
       if (lastRepoAttempt) syncFromGithub(lastRepoAttempt);
@@ -270,12 +337,20 @@
     });
 
     el.repoSyncBtn.addEventListener("click", () => {
-      const value = (el.repoInput.value || "").trim();
+      const value = (el.repoInput.value || "").trim() || DEFAULT_REPO;
       if (REPO_PATTERN.test(value)) {
         localStorage.setItem(STORAGE_KEY, value);
       }
       syncFromGithub(value);
     });
+
+    if (el.tokenClearBtn) {
+      el.tokenClearBtn.addEventListener("click", () => {
+        sessionStorage.removeItem(TOKEN_SESSION_KEY);
+        if (el.tokenInput) el.tokenInput.value = "";
+        syncFromGithub(el.repoInput.value || DEFAULT_REPO);
+      });
+    }
 
     el.repoInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -283,6 +358,15 @@
         el.repoSyncBtn.click();
       }
     });
+
+    if (el.tokenInput) {
+      el.tokenInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          el.repoSyncBtn.click();
+        }
+      });
+    }
 
     const meta = await loadMetaFile();
     if (meta && meta.updatedAt) {
@@ -292,16 +376,10 @@
 
     const detected =
       (meta && REPO_PATTERN.test(meta.repo || "") ? meta.repo : "") ||
-      detectRepoFromLocation();
+      detectRepoFromLocation() ||
+      DEFAULT_REPO;
 
-    if (detected) {
-      await syncFromGithub(detected);
-    } else {
-      setStatus("idle", "Masukkan repo GitHub Anda untuk sinkronisasi");
-      el.repoCaption.textContent = "Isi format username/nama-repo setelah push ke GitHub.";
-      el.releaseBody.textContent =
-        "Setelah repositori di-push ke GitHub dan GitHub Pages diaktifkan, halaman ini otomatis terhubung ke rilis APK terbaru.";
-    }
+    await syncFromGithub(detected);
   }
 
   init();
