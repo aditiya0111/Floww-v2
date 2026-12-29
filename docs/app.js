@@ -134,7 +134,7 @@
       setStatus("error", "Masukkan repo GitHub (format: username/repo)");
       el.downloadBtn.setAttribute("aria-disabled", "true");
       el.downloadBtn.setAttribute("href", "#");
-      el.repoCaption.textContent = "Contoh: bca167430/flow-studio — lalu tekan Sync.";
+      el.repoCaption.textContent = "Contoh: aditiya0111/Floww-v2 — lalu tekan Sync.";
       return;
     }
 
