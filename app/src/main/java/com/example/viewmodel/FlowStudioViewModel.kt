@@ -415,7 +415,7 @@ class FlowStudioViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "enhanceCurrentPrompt failed", e)
                 _generationState.value = GenerationBannerState.Error(
-                    e.localizedMessage ?: "Gagal menyempurnakan prompt."
+                    formatAiErrorMessage(e, "Gagal menyempurnakan prompt.")
                 )
             }
         }
@@ -566,7 +566,7 @@ class FlowStudioViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "generateSceneFrame failed", e)
                 _generationState.value = GenerationBannerState.Error(
-                    e.localizedMessage ?: "Gagal membuat gambar frame."
+                    formatAiErrorMessage(e, "Gagal membuat gambar frame.")
                 )
             }
         }
@@ -688,7 +688,7 @@ class FlowStudioViewModel(
                 _streamingReply.value = null
                 Log.e(TAG, "sendAgentMessage failed", e)
                 _generationState.value = GenerationBannerState.Error(
-                    e.localizedMessage ?: "Gagal menghubungi Flow Agent."
+                    formatAiErrorMessage(e, "Gagal menghubungi Flow Agent.")
                 )
             } finally {
                 _isAgentBusy.value = false
@@ -715,7 +715,7 @@ class FlowStudioViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "requestStoryboardBreakdown failed", e)
                 _generationState.value = GenerationBannerState.Error(
-                    e.localizedMessage ?: "Gagal membuat storyboard."
+                    formatAiErrorMessage(e, "Gagal membuat storyboard.")
                 )
             } finally {
                 _isAgentBusy.value = false
@@ -772,14 +772,21 @@ class FlowStudioViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "analyzeSelectedProductPhoto failed", e)
-                val msg = e.localizedMessage.orEmpty()
-                val friendly = if (msg.contains("FirebaseApp", ignoreCase = true) && msg.contains("initialized", ignoreCase = true)) {
-                    "Firebase AI belum terkonfigurasi pada build ini (google-services.json belum tersedia)."
-                } else {
-                    msg.ifBlank { "Gagal menganalisa foto produk." }
-                }
-                _productAnalysisState.value = ProductAnalysisUiState.Error(friendly)
+                _productAnalysisState.value = ProductAnalysisUiState.Error(
+                    formatAiErrorMessage(e, "Gagal menganalisa foto produk.")
+                )
             }
+        }
+    }
+
+    private fun formatAiErrorMessage(e: Exception, fallback: String): String {
+        val raw = e.localizedMessage.orEmpty().ifBlank { e.message.orEmpty() }
+        return when {
+            raw.contains("FirebaseApp", ignoreCase = true) && raw.contains("initialized", ignoreCase = true) ->
+                "Firebase AI belum terkonfigurasi pada build ini (google-services.json belum tersedia)."
+            raw.contains("App Check", ignoreCase = true) ->
+                "Verifikasi App Check gagal ($raw). Pastikan koneksi internet & Google Play Services aktif, lalu gunakan APK versi terbaru."
+            else -> raw.ifBlank { fallback }
         }
     }
 
