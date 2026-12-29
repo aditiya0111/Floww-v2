@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.MovieFilter
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,14 +83,19 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
+import com.example.data.AppReleaseInfo
+import com.example.data.AppUpdateChecker
 import com.example.data.PlanStatus
 import com.example.data.Project
 import com.example.data.UiState
+import com.example.data.UpdateCheckResult
 import com.example.ui.components.FlowBrandMark
 import com.example.ui.components.GenerationSettingsSheet
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.UpgradePlansDialog
 import com.example.viewmodel.FlowStudioViewModel
 import com.example.viewmodel.FlowTab
+import kotlinx.coroutines.launch
 
 @Composable
 fun FlowStudioRoot(
@@ -149,6 +157,16 @@ fun FlowStudioRoot(
     var showAccountMenu by remember { mutableStateOf(false) }
     var isGuestSigningIn by remember { mutableStateOf(false) }
     var guestSignInError by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+
+    // Silent background update check against GitHub Releases latest-apk
+    LaunchedEffect(Unit) {
+        when (val result = AppUpdateChecker.checkForUpdate(context, ignoreDismissed = false)) {
+            is UpdateCheckResult.Available -> availableUpdate = result.info
+            else -> Unit
+        }
+    }
 
     val startGuestGoogleSignIn: () -> Unit = {
         isGuestSigningIn = true
@@ -172,8 +190,8 @@ fun FlowStudioRoot(
         )
     }
 
-    if (activeTab != FlowTab.STUDIO) {
-        BackHandler { viewModel.selectTab(FlowTab.STUDIO) }
+    if (activeTab != FlowTab.AGENT) {
+        BackHandler { viewModel.selectTab(FlowTab.AGENT) }
     }
 
     BoxWithConstraints(
@@ -199,44 +217,48 @@ fun FlowStudioRoot(
                     ) {
                         FlowBrandMark()
 
-                        // Project Switcher Pill
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(horizontal = 10.dp)
-                                .height(48.dp)
-                                .clickable { showProjectDialog = true }
-                                .testTag("project_switcher_button"),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp),
+                        if (activeTab == FlowTab.STUDIO || activeTab == FlowTab.SCENEBUILDER || activeTab == FlowTab.INGREDIENTS) {
+                            // Project Switcher Pill
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(horizontal = 10.dp)
+                                    .height(48.dp)
+                                    .clickable { showProjectDialog = true }
+                                    .testTag("project_switcher_button"),
                             ) {
-                                Icon(
-                                    Icons.Rounded.FolderOpen,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = activeProject?.title ?: "Proyek Baru",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                                Icon(
-                                    Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = activeProject?.title ?: "Proyek Baru",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
+                        } else {
+                            Spacer(Modifier.weight(1f))
                         }
 
                         // Account menu
@@ -282,6 +304,27 @@ fun FlowStudioRoot(
                                     onClick = {
                                         showAccountMenu = false
                                         showCreateProjectDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isCheckingUpdate) "Memeriksa pembaruan..." else "Cek Pembaruan APK") },
+                                    leadingIcon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
+                                    enabled = !isCheckingUpdate,
+                                    onClick = {
+                                        showAccountMenu = false
+                                        isCheckingUpdate = true
+                                        scope.launch {
+                                            when (val res = AppUpdateChecker.checkForUpdate(context, ignoreDismissed = true)) {
+                                                is UpdateCheckResult.Available -> availableUpdate = res.info
+                                                is UpdateCheckResult.UpToDate -> {
+                                                    Toast.makeText(context, "Aplikasi sudah versi terbaru.", Toast.LENGTH_SHORT).show()
+                                                }
+                                                is UpdateCheckResult.Error -> {
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                            isCheckingUpdate = false
+                                        }
                                     },
                                 )
                                 DropdownMenuItem(
@@ -404,7 +447,6 @@ fun FlowStudioRoot(
                     onToggleTimeline = viewModel::toggleShotOnTimeline,
                     onSeedTemplate = viewModel::seedTemplateIntoCurrentProject,
                     onOpenScenebuilder = { viewModel.selectTab(FlowTab.SCENEBUILDER) },
-                    onOpenProductAnalyzer = viewModel::openProductAnalyzer,
                     onDismissBanner = viewModel::dismissBanner,
                     modifier = contentMod,
                 )
@@ -634,6 +676,17 @@ fun FlowStudioRoot(
             onDismiss = {
                 guestSignInError = null
                 viewModel.dismissUpgradeDialog()
+            },
+        )
+    }
+
+    availableUpdate?.let { updateInfo ->
+        UpdateAvailableDialog(
+            releaseInfo = updateInfo,
+            onDismiss = { availableUpdate = null },
+            onSkipVersion = {
+                AppUpdateChecker.dismissRelease(context, updateInfo.releaseKey)
+                availableUpdate = null
             },
         )
     }

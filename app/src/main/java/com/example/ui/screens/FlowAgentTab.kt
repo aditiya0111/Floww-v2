@@ -86,33 +86,37 @@ fun FlowAgentTab(
     )
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Header strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                Column {
-                    Text("Flow Agent", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    Text("Sutradara & Analisa Produk AI · Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (panelMode == AgentPanelMode.CHAT) {
+            // Header strip shown only for Chat AI mode
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Column {
+                        Text("Chat AI", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Bantu tulis prompt & storyboard", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (messages.isNotEmpty() || storyboardSuggestions.isNotEmpty()) {
+                    IconButton(onClick = onClearHistory) {
+                        Icon(
+                            Icons.Rounded.DeleteSweep,
+                            contentDescription = "Bersihkan riwayat",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            if (panelMode == AgentPanelMode.CHAT && (messages.isNotEmpty() || storyboardSuggestions.isNotEmpty())) {
-                IconButton(onClick = onClearHistory) {
-                    Icon(
-                        Icons.Rounded.DeleteSweep,
-                        contentDescription = "Bersihkan riwayat",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        } else {
+            Spacer(Modifier.height(10.dp))
         }
 
-        // Mode switcher: Chat & Storyboard | Analisa Produk
+        // Mode switcher: Analisa Produk | Chat AI
         Row(
             modifier = Modifier
                 .fillMaxWidth()

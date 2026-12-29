@@ -47,16 +47,16 @@ import kotlinx.coroutines.launch
 private const val TAG = "FlowStudioVM"
 
 enum class FlowTab(val label: String) {
+    AGENT("Analisa"),
     STUDIO("Studio"),
-    SCENEBUILDER("Scenebuilder"),
-    INGREDIENTS("Ingredients"),
-    AGENT("Flow Agent"),
+    SCENEBUILDER("Timeline"),
+    INGREDIENTS("Aset"),
     ADMIN("Admin"),
 }
 
 enum class AgentPanelMode(val label: String) {
-    CHAT("Chat & Storyboard"),
     PRODUCT("Analisa Produk"),
+    CHAT("Chat AI"),
 }
 
 sealed interface ProductAnalysisUiState {
@@ -111,7 +111,7 @@ class FlowStudioViewModel(
     private val _selectedProjectId = MutableStateFlow<String?>(null)
     val selectedProjectId: StateFlow<String?> = _selectedProjectId.asStateFlow()
 
-    private val _activeTab = MutableStateFlow(FlowTab.STUDIO)
+    private val _activeTab = MutableStateFlow(FlowTab.AGENT)
     val activeTab: StateFlow<FlowTab> = _activeTab.asStateFlow()
 
     private val _promptText = MutableStateFlow("")
@@ -153,7 +153,7 @@ class FlowStudioViewModel(
     private val _showUpgradeDialog = MutableStateFlow(false)
     val showUpgradeDialog: StateFlow<Boolean> = _showUpgradeDialog.asStateFlow()
 
-    private val _agentPanelMode = MutableStateFlow(AgentPanelMode.CHAT)
+    private val _agentPanelMode = MutableStateFlow(AgentPanelMode.PRODUCT)
     val agentPanelMode: StateFlow<AgentPanelMode> = _agentPanelMode.asStateFlow()
 
     private val _productImageUri = MutableStateFlow<Uri?>(null)
