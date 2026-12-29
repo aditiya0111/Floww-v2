@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flow Studio — Download APK Terbaru</title>
+  <meta name="description" content="Halaman unduhan resmi Flow Studio yang tersinkronisasi otomatis dengan GitHub Releases." />
+  <link rel="icon" type="image/jpeg" href="assets/icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <img src="assets/icon.jpg" alt="Flow Studio" class="brand-icon" />
+        <span class="brand-name">Flow Studio</span>
+        <span class="badge badge-cyan">APK WEB</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#download">Download</a>
+        <a href="#paket">Paket</a>
+        <a href="#pembayaran">Pembayaran</a>
+        <a href="#panduan">Cara Instal</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero & Live GitHub Sync Download Card -->
+    <section id="download" class="hero">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-overlay" aria-hidden="true"></div>
+      <div class="container hero-content">
+        <div class="hero-copy">
+          <div class="sync-pill" id="sync-status-pill">
+            <span class="sync-dot" id="sync-dot"></span>
+            <span id="sync-status-text">Menyinkronkan dengan GitHub...</span>
+          </div>
+          <h1>Sutradara AI untuk setiap adegan.</h1>
+          <p class="hero-subtitle">
+            Unduh versi Android terbaru <strong>Flow Studio</strong> langsung dari web.
+            Setiap pembaruan kode di GitHub otomatis membangun APK baru dan memperbarui tautan di halaman ini.
+          </p>
+
+          <div class="cta-row">
+            <a id="download-apk-btn" class="btn btn-primary" href="#" rel="noopener noreferrer" aria-disabled="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span id="download-btn-label">Download APK Terbaru</span>
+            </a>
+            <a id="github-repo-btn" class="btn btn-secondary" href="https://github.com" target="_blank" rel="noopener noreferrer">
+              Lihat Rilis GitHub
+            </a>
+          </div>
+          <p class="sync-hint" id="download-hint">
+            Tersinkronisasi otomatis dengan GitHub Releases tag <code>latest-apk</code>.
+          </p>
+        </div>
+
+        <aside class="release-card" aria-label="Informasi rilis terbaru">
+          <div class="release-card-header">
+            <span class="mono-label">RILIS TERBARU</span>
+            <span class="badge badge-amber" id="release-tag">latest-apk</span>
+          </div>
+
+          <div class="release-metrics">
+            <div class="metric">
+              <span class="metric-label">File APK</span>
+              <span class="metric-value mono" id="release-filename">app-debug.apk</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Ukuran</span>
+              <span class="metric-value mono" id="release-size">—</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Diperbarui</span>
+              <span class="metric-value" id="release-date">—</span>
+            </div>
+            <div class="metric">
+              <span class="metric-label">Total Unduhan</span>
+              <span class="metric-value mono" id="release-downloads">—</span>
+            </div>
+          </div>
+
+          <div class="release-notes">
+            <span class="mono-label">CATATAN RILIS</span>
+            <p id="release-body">Menunggu informasi rilis dari GitHub Actions...</p>
+          </div>
+
+          <div class="release-repo-box">
+            <label for="repo-input" class="mono-label">SINKRON REPOSITORI GITHUB</label>
+            <div class="repo-input-row">
+              <input id="repo-input" type="text" placeholder="username/nama-repo" spellcheck="false" autocomplete="off" />
+              <button id="repo-sync-btn" type="button" class="btn btn-small">Sync</button>
+            </div>
+            <span class="repo-caption" id="repo-caption">Otomatis terdeteksi saat tayang di GitHub Pages.</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="mono-label cyan">FITUR UTAMA</span>
+          <h2>Studio kreatif lengkap di genggaman Anda</h2>
+        </div>
+        <div class="grid-4">
+          <article class="card">
+            <h3>Mode Tamu Tanpa Login</h3>
+            <p>Langsung masuk aplikasi dan coba hingga 3 video gratis (1 video/hari) tanpa perlu login Google terlebih dahulu.</p>
+          </article>
+          <article class="card">
+            <h3>@Ingredients Konsisten</h3>
+            <p>Simpan karakter, objek, dan lokasi lalu panggil dengan <code>@tag</code> agar visual tiap adegan tetap konsisten.</p>
+          </article>
+          <article class="card">
+            <h3>Scenebuilder Timeline</h3>
+            <p>Susun urutan shot, atur gerak kamera, dan trim durasi klip langsung di timeline terintegrasi.</p>
+          </article>
+          <article class="card">
+            <h3>Flow Agent AI</h3>
+            <p>Perkuat prompt otomatis dan rancang breakdown storyboard 3 shot menggunakan Gemini.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5-Tier Plans -->
+    <section id="paket" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="mono-label cyan">PAKET &amp; KUOTA</span>
+          <h2>Pilihan paket sesuai kebutuhan produksi</h2>
+          <p class="muted">Login Google diperlukan untuk berlangganan dan menyinkronkan proyek ke cloud.</p>
+        </div>
+        <div class="grid-5">
+          <article class="card plan-card">
+            <span class="badge badge-muted">GRATIS</span>
+            <h3>Pemula / Tamu</h3>
+            <p class="plan-limit">3 video total</p>
+            <p class="muted">Maksimal 1 video per hari. Bisa dicoba langsung tanpa login.</p>
+          </article>
+          <article class="card plan-card">
+            <span class="badge badge-cyan">HARIAN</span>
+            <h3>Paket Harian</h3>
+            <p class="plan-limit">3 video / hari</p>
+            <p class="muted">Cocok untuk pembuatan konten cepat sehari-hari.</p>
+          </article>
+          <article class="card plan-card">
+            <span class="badge badge-cyan">MINGGUAN</span>
+            <h3>Paket Mingguan</h3>
+            <p class="plan-limit">15 video / minggu</p>
+            <p class="muted">Maksimal 3 video per hari selama masa aktif minggu ini.</p>
+          </article>
+          <article class="card plan-card plan-highlight">
+            <span class="badge badge-violet">BULANAN PRO</span>
+            <h3>Produksi Pro</h3>
+            <p class="plan-limit">60 video / bulan</p>
+            <p class="muted">Maksimal 3 video per hari dengan sinkronisasi proyek penuh.</p>
+          </article>
+          <article class="card plan-card">
+            <span class="badge badge-amber">PREMIUM Veo</span>
+            <h3>Akses Veo</h3>
+            <p class="plan-limit">20 video / bulan</p>
+            <p class="muted">Maksimal 1 video per hari untuk kualitas sinematik premium.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Payment Methods -->
+    <section id="pembayaran" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="mono-label amber">METODE PEMBAYARAN</span>
+          <h2>Tersedia DANA &amp; GoPay</h2>
+          <p class="muted">Verifikasi otomatis belum aktif — konfirmasi manual ke Admin setelah transfer untuk aktivasi paket.</p>
+        </div>
+        <div class="grid-2">
+          <article class="card payment-card">
+            <div class="payment-head">
+              <h3>DANA</h3>
+              <span class="badge badge-amber">BELUM OTOMATIS</span>
+            </div>
+            <p class="muted">Nomor Admin DANA untuk konfirmasi langganan manual:</p>
+            <div class="dana-box">
+              <span class="mono dana-number" id="dana-number">0895351175557</span>
+              <button type="button" id="copy-dana-btn" class="btn btn-small">Salin Nomor</button>
+            </div>
+            <p class="copy-feedback" id="copy-dana-feedback" aria-live="polite"></p>
+          </article>
+
+          <article class="card payment-card">
+            <div class="payment-head">
+              <h3>GoPay</h3>
+              <span class="badge badge-muted">SEGERA HADIR</span>
+            </div>
+            <p class="muted">
+              Integrasi tautan pembayaran GoPay belum dapat digunakan saat ini dan akan diaktifkan pada pembaruan berikutnya.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install Guide -->
+    <section id="panduan" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="mono-label cyan">PANDUAN INSTALASI</span>
+          <h2>Cara memasang APK di Android</h2>
+        </div>
+        <div class="grid-3">
+          <article class="card step-card">
+            <span class="step-num mono">01</span>
+            <h3>Unduh APK Terbaru</h3>
+            <p class="muted">Klik tombol <strong>Download APK Terbaru</strong> di bagian atas untuk mengunduh <code>app-debug.apk</code> dari GitHub Releases.</p>
+          </article>
+          <article class="card step-card">
+            <span class="step-num mono">02</span>
+            <h3>Izinkan Sumber Tak Dikenal</h3>
+            <p class="muted">Buka file APK yang sudah diunduh, lalu aktifkan izin instalasi dari browser/file manager pada perangkat Android Anda.</p>
+          </article>
+          <article class="card step-card">
+            <span class="step-num mono">03</span>
+            <h3>Instal &amp; Mulai Berkarya</h3>
+            <p class="muted">Masuk langsung sebagai <strong>Akun Tamu</strong> atau login dengan Google untuk sinkronisasi cloud &amp; berlangganan.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 Flow Studio</span>
+      <span class="muted" id="footer-sync-meta">Tersinkronisasi otomatis via GitHub Actions &amp; Pages</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
