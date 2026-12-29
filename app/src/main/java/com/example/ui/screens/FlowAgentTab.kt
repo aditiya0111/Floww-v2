@@ -48,6 +48,7 @@ import com.example.data.AgentMessage
 import com.example.data.StoryboardSuggestion
 import com.example.ui.components.MonoBadge
 import com.example.viewmodel.AgentPanelMode
+import com.example.viewmodel.DemoVideoUiState
 import com.example.viewmodel.ProductAnalysisUiState
 
 @Composable
@@ -60,11 +61,18 @@ fun FlowAgentTab(
     productImageUri: Uri?,
     productNote: String,
     productAnalysisState: ProductAnalysisUiState,
+    demoVideoState: DemoVideoUiState,
+    demoIncludeVoiceover: Boolean,
     onSelectPanelMode: (AgentPanelMode) -> Unit,
     onSelectProductPhoto: (Uri?) -> Unit,
     onProductNoteChange: (String) -> Unit,
     onAnalyzeProduct: () -> Unit,
     onSendProductPromptToStudio: (String) -> Unit,
+    onToggleDemoVoiceover: (Boolean) -> Unit,
+    onGenerateDemoVideo: () -> Unit,
+    onShowDemoVideoPreview: () -> Unit,
+    onDismissDemoVideoPreview: () -> Unit,
+    onSaveDemoVideo: ((Boolean, String) -> Unit) -> Unit,
     onSendMessage: (String) -> Unit,
     onRequestStoryboard: (String) -> Unit,
     onApplySuggestion: (StoryboardSuggestion) -> Unit,
@@ -163,10 +171,17 @@ fun FlowAgentTab(
                 selectedImageUri = productImageUri,
                 productNote = productNote,
                 analysisState = productAnalysisState,
+                demoVideoState = demoVideoState,
+                demoIncludeVoiceover = demoIncludeVoiceover,
                 onSelectImage = onSelectProductPhoto,
                 onNoteChange = onProductNoteChange,
                 onAnalyzeClick = onAnalyzeProduct,
                 onSendPromptToStudio = onSendProductPromptToStudio,
+                onToggleVoiceover = onToggleDemoVoiceover,
+                onGenerateDemoVideo = onGenerateDemoVideo,
+                onShowDemoVideoPreview = onShowDemoVideoPreview,
+                onDismissDemoVideoPreview = onDismissDemoVideoPreview,
+                onSaveDemoVideo = onSaveDemoVideo,
                 modifier = Modifier.weight(1f),
             )
             return@Column

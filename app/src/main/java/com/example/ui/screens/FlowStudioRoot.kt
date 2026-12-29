@@ -137,6 +137,8 @@ fun FlowStudioRoot(
     val productImageUri by viewModel.productImageUri.collectAsStateWithLifecycle()
     val productNote by viewModel.productNote.collectAsStateWithLifecycle()
     val productAnalysisState by viewModel.productAnalysisState.collectAsStateWithLifecycle()
+    val demoVideoState by viewModel.demoVideoState.collectAsStateWithLifecycle()
+    val demoIncludeVoiceover by viewModel.demoIncludeVoiceover.collectAsStateWithLifecycle()
     val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
     val adminEntriesState by viewModel.adminEntriesState.collectAsStateWithLifecycle()
 
@@ -477,11 +479,18 @@ fun FlowStudioRoot(
                     productImageUri = productImageUri,
                     productNote = productNote,
                     productAnalysisState = productAnalysisState,
+                    demoVideoState = demoVideoState,
+                    demoIncludeVoiceover = demoIncludeVoiceover,
                     onSelectPanelMode = viewModel::selectAgentPanelMode,
                     onSelectProductPhoto = viewModel::selectProductPhoto,
                     onProductNoteChange = viewModel::updateProductNote,
                     onAnalyzeProduct = viewModel::analyzeSelectedProductPhoto,
                     onSendProductPromptToStudio = viewModel::applyProductPromptToStudio,
+                    onToggleDemoVoiceover = viewModel::setDemoIncludeVoiceover,
+                    onGenerateDemoVideo = viewModel::generateDemoVideo,
+                    onShowDemoVideoPreview = viewModel::showDemoVideoPreview,
+                    onDismissDemoVideoPreview = viewModel::dismissDemoVideoPreview,
+                    onSaveDemoVideo = viewModel::saveDemoVideoToGallery,
                     onSendMessage = viewModel::sendAgentMessage,
                     onRequestStoryboard = viewModel::requestStoryboardBreakdown,
                     onApplySuggestion = viewModel::applySuggestionToPrompt,
@@ -566,11 +575,18 @@ fun FlowStudioRoot(
                                 productImageUri = productImageUri,
                                 productNote = productNote,
                                 productAnalysisState = productAnalysisState,
+                                demoVideoState = demoVideoState,
+                                demoIncludeVoiceover = demoIncludeVoiceover,
                                 onSelectPanelMode = viewModel::selectAgentPanelMode,
                                 onSelectProductPhoto = viewModel::selectProductPhoto,
                                 onProductNoteChange = viewModel::updateProductNote,
                                 onAnalyzeProduct = viewModel::analyzeSelectedProductPhoto,
                                 onSendProductPromptToStudio = viewModel::applyProductPromptToStudio,
+                                onToggleDemoVoiceover = viewModel::setDemoIncludeVoiceover,
+                                onGenerateDemoVideo = viewModel::generateDemoVideo,
+                                onShowDemoVideoPreview = viewModel::showDemoVideoPreview,
+                                onDismissDemoVideoPreview = viewModel::dismissDemoVideoPreview,
+                                onSaveDemoVideo = viewModel::saveDemoVideoToGallery,
                                 onSendMessage = viewModel::sendAgentMessage,
                                 onRequestStoryboard = viewModel::requestStoryboardBreakdown,
                                 onApplySuggestion = viewModel::applySuggestionToPrompt,

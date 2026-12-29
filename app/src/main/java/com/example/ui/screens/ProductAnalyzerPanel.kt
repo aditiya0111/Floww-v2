@@ -32,6 +32,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,9 +43,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +61,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.ProductAnalysis
+import com.example.media.DemoVideoStorage
+import com.example.ui.components.DemoVideoPreviewDialog
+import com.example.viewmodel.DemoVideoUiState
 import com.example.viewmodel.ProductAnalysisUiState
 
 @Composable
@@ -63,10 +71,17 @@ fun ProductAnalyzerPanel(
     selectedImageUri: Uri?,
     productNote: String,
     analysisState: ProductAnalysisUiState,
+    demoVideoState: DemoVideoUiState,
+    demoIncludeVoiceover: Boolean,
     onSelectImage: (Uri?) -> Unit,
     onNoteChange: (String) -> Unit,
     onAnalyzeClick: () -> Unit,
     onSendPromptToStudio: (String) -> Unit,
+    onToggleVoiceover: (Boolean) -> Unit,
+    onGenerateDemoVideo: () -> Unit,
+    onShowDemoVideoPreview: () -> Unit,
+    onDismissDemoVideoPreview: () -> Unit,
+    onSaveDemoVideo: ((Boolean, String) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -260,6 +275,11 @@ fun ProductAnalyzerPanel(
                     item {
                         SimpleProductResult(
                             result = analysisState.data,
+                            demoVideoState = demoVideoState,
+                            demoIncludeVoiceover = demoIncludeVoiceover,
+                            onToggleVoiceover = onToggleVoiceover,
+                            onGenerateDemoVideo = onGenerateDemoVideo,
+                            onShowDemoVideoPreview = onShowDemoVideoPreview,
                             onCopy = { label, text -> copyText(context, label, text) },
                             onSendToStudio = onSendPromptToStudio,
                         )
@@ -270,11 +290,41 @@ fun ProductAnalyzerPanel(
             item { Spacer(Modifier.height(16.dp)) }
         }
     }
+
+    if (demoVideoState is DemoVideoUiState.Ready && demoVideoState.showPreview) {
+        val productName = (analysisState as? ProductAnalysisUiState.Success)
+            ?.data?.productName.orEmpty().ifBlank { "Produk" }
+        DemoVideoPreviewDialog(
+            videoFile = demoVideoState.file,
+            hasAudio = demoVideoState.hasAudio,
+            durationSec = demoVideoState.durationSec,
+            isSavedToGallery = demoVideoState.isSavedToGallery,
+            fallbackNote = demoVideoState.fallbackNote,
+            onSaveToGallery = {
+                onSaveDemoVideo { _, msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onShare = {
+                runCatching {
+                    DemoVideoStorage.shareVideo(context, demoVideoState.file, productName)
+                }.onFailure { err ->
+                    Toast.makeText(context, err.localizedMessage ?: "Gagal membagikan video.", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = onDismissDemoVideoPreview,
+        )
+    }
 }
 
 @Composable
 private fun SimpleProductResult(
     result: ProductAnalysis,
+    demoVideoState: DemoVideoUiState,
+    demoIncludeVoiceover: Boolean,
+    onToggleVoiceover: (Boolean) -> Unit,
+    onGenerateDemoVideo: () -> Unit,
+    onShowDemoVideoPreview: () -> Unit,
     onCopy: (String, String) -> Unit,
     onSendToStudio: (String) -> Unit,
 ) {
@@ -407,6 +457,108 @@ private fun SimpleProductResult(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // On-device MP4 Demo Video generator section
+            val isRendering = demoVideoState is DemoVideoUiState.Rendering
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Narasi suara otomatis (ID)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Switch(
+                        checked = demoIncludeVoiceover,
+                        onCheckedChange = onToggleVoiceover,
+                        enabled = !isRendering,
+                        modifier = Modifier.testTag("demo_voiceover_switch"),
+                    )
+                }
+
+                Button(
+                    onClick = onGenerateDemoVideo,
+                    enabled = !isRendering,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("generate_demo_video_button"),
+                ) {
+                    if (isRendering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSecondary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text((demoVideoState as DemoVideoUiState.Rendering).statusLabel)
+                    } else {
+                        Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (demoVideoState is DemoVideoUiState.Ready) "Buat Ulang Video Demo (.mp4)"
+                            else "Buat Video Demo (.mp4)"
+                        )
+                    }
+                }
+
+                if (demoVideoState is DemoVideoUiState.Rendering) {
+                    LinearProgressIndicator(
+                        progress = { demoVideoState.progress.coerceIn(0f, 1f) },
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                    )
+                }
+
+                if (demoVideoState is DemoVideoUiState.Ready) {
+                    OutlinedButton(
+                        onClick = onShowDemoVideoPreview,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("open_demo_video_preview_button"),
+                    ) {
+                        Icon(Icons.Rounded.PlayCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Lihat Video Demo (${demoVideoState.durationSec} dtk)")
+                    }
+                }
+
+                if (demoVideoState is DemoVideoUiState.Error) {
+                    Text(
+                        text = demoVideoState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
 

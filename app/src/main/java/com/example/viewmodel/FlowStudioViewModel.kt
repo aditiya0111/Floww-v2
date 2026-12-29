@@ -28,8 +28,11 @@ import com.example.data.StoryboardSuggestion
 import com.example.data.StudioConfig
 import com.example.data.UiState
 import com.example.data.UserProfile
+import com.example.media.DemoVideoRenderer
+import com.example.media.DemoVideoStorage
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -64,6 +67,20 @@ sealed interface ProductAnalysisUiState {
     data object Loading : ProductAnalysisUiState
     data class Success(val data: ProductAnalysis) : ProductAnalysisUiState
     data class Error(val message: String) : ProductAnalysisUiState
+}
+
+sealed interface DemoVideoUiState {
+    data object Idle : DemoVideoUiState
+    data class Rendering(val progress: Float, val statusLabel: String) : DemoVideoUiState
+    data class Ready(
+        val file: File,
+        val hasAudio: Boolean,
+        val durationSec: Int,
+        val isSavedToGallery: Boolean = false,
+        val fallbackNote: String? = null,
+        val showPreview: Boolean = true,
+    ) : DemoVideoUiState
+    data class Error(val message: String) : DemoVideoUiState
 }
 
 sealed interface GenerationBannerState {
@@ -164,6 +181,12 @@ class FlowStudioViewModel(
 
     private val _productAnalysisState = MutableStateFlow<ProductAnalysisUiState>(ProductAnalysisUiState.Idle)
     val productAnalysisState: StateFlow<ProductAnalysisUiState> = _productAnalysisState.asStateFlow()
+
+    private val _demoVideoState = MutableStateFlow<DemoVideoUiState>(DemoVideoUiState.Idle)
+    val demoVideoState: StateFlow<DemoVideoUiState> = _demoVideoState.asStateFlow()
+
+    private val _demoIncludeVoiceover = MutableStateFlow(true)
+    val demoIncludeVoiceover: StateFlow<Boolean> = _demoIncludeVoiceover.asStateFlow()
 
     // --- Firestore Real-Time Streams with Two-Tier Unwrapping ---
     val projectsState: StateFlow<UiState<List<Project>>> = repository.observeProjects()
@@ -741,6 +764,7 @@ class FlowStudioViewModel(
 
     fun selectProductPhoto(uri: Uri?) {
         _productImageUri.value = uri
+        _demoVideoState.value = DemoVideoUiState.Idle
         if (_productAnalysisState.value is ProductAnalysisUiState.Error) {
             _productAnalysisState.value = ProductAnalysisUiState.Idle
         }
@@ -758,6 +782,7 @@ class FlowStudioViewModel(
         if (_productAnalysisState.value is ProductAnalysisUiState.Loading) return
         viewModelScope.launch {
             _productAnalysisState.value = ProductAnalysisUiState.Loading
+            _demoVideoState.value = DemoVideoUiState.Idle
             try {
                 val bitmap = mediaStore.loadBitmapFromUri(uri, maxEdge = 1024)
                     ?: throw IllegalStateException("Gagal membaca foto produk. Pilih gambar JPG/PNG lain.")
@@ -794,6 +819,96 @@ class FlowStudioViewModel(
         _promptText.value = prompt.take(900)
         _activeTab.value = FlowTab.STUDIO
         _generationState.value = GenerationBannerState.Notice("Prompt iklan dari analisa produk dikirim ke Studio.")
+    }
+
+    // --- On-Device MP4 Demo Video from Product Analysis ---
+    fun setDemoIncludeVoiceover(enabled: Boolean) {
+        _demoIncludeVoiceover.value = enabled
+    }
+
+    fun generateDemoVideo() {
+        val uri = _productImageUri.value ?: run {
+            _demoVideoState.value = DemoVideoUiState.Error("Pilih foto produk terlebih dahulu.")
+            return
+        }
+        val analysis = (_productAnalysisState.value as? ProductAnalysisUiState.Success)?.data ?: run {
+            _demoVideoState.value = DemoVideoUiState.Error("Analisa foto produk terlebih dahulu.")
+            return
+        }
+        if (_demoVideoState.value is DemoVideoUiState.Rendering) return
+
+        val includeVoice = _demoIncludeVoiceover.value
+        viewModelScope.launch {
+            _demoVideoState.value = DemoVideoUiState.Rendering(0.02f, "Menyiapkan foto produk...")
+            try {
+                val bitmap = mediaStore.loadBitmapFromUri(uri, maxEdge = 1280)
+                    ?: throw IllegalStateException("Gagal membaca foto produk untuk video.")
+                val rendered = try {
+                    DemoVideoRenderer.render(
+                        context = mediaStore.applicationContext,
+                        productBitmap = bitmap,
+                        analysis = analysis,
+                        includeVoiceover = includeVoice,
+                        onProgress = { progress, label ->
+                            _demoVideoState.value = DemoVideoUiState.Rendering(progress, label)
+                        },
+                    )
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+                _demoVideoState.value = DemoVideoUiState.Ready(
+                    file = rendered.file,
+                    hasAudio = rendered.hasAudio,
+                    durationSec = rendered.durationSec,
+                    isSavedToGallery = false,
+                    fallbackNote = rendered.voiceoverFallbackMessage,
+                    showPreview = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "generateDemoVideo failed", e)
+                _demoVideoState.value = DemoVideoUiState.Error(
+                    e.localizedMessage ?: "Gagal membuat video demo."
+                )
+            }
+        }
+    }
+
+    fun showDemoVideoPreview() {
+        val current = _demoVideoState.value as? DemoVideoUiState.Ready ?: return
+        _demoVideoState.value = current.copy(showPreview = true)
+    }
+
+    fun dismissDemoVideoPreview() {
+        val current = _demoVideoState.value as? DemoVideoUiState.Ready ?: return
+        _demoVideoState.value = current.copy(showPreview = false)
+    }
+
+    fun saveDemoVideoToGallery(onResult: (Boolean, String) -> Unit) {
+        val current = _demoVideoState.value as? DemoVideoUiState.Ready ?: return
+        val productName = (_productAnalysisState.value as? ProductAnalysisUiState.Success)
+            ?.data?.productName.orEmpty().ifBlank { "produk" }
+        viewModelScope.launch {
+            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                DemoVideoStorage.saveVideoToGallery(
+                    context = mediaStore.applicationContext,
+                    sourceFile = current.file,
+                    productName = productName,
+                )
+            }
+            res.onSuccess {
+                _demoVideoState.value = current.copy(isSavedToGallery = true)
+                val savedMsg = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    "Video disimpan ke Galeri (Movies/FlowStudio)."
+                } else {
+                    "Video disimpan di folder Movies aplikasi."
+                }
+                onResult(true, savedMsg)
+            }.onFailure { err ->
+                onResult(false, err.localizedMessage ?: "Gagal menyimpan video.")
+            }
+        }
     }
 
     fun clearAgentHistory() {

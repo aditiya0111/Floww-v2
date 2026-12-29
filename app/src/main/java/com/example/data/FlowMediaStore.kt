@@ -3,6 +3,8 @@ package com.example.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
 import com.example.R
@@ -17,6 +19,7 @@ private const val MEDIA_DIR = "flow_media"
 
 class FlowMediaStore(private val context: Context) {
     private val appContext = context.applicationContext
+    val applicationContext: Context get() = appContext
 
     private fun dir(): File {
         val f = File(appContext.filesDir, MEDIA_DIR)
@@ -45,13 +48,16 @@ class FlowMediaStore(private val context: Context) {
             try {
                 val fileName = "${prefix}_${UUID.randomUUID().toString().take(8)}.jpg"
                 val target = File(dir(), fileName)
+                val orientation = readExifOrientation(uri)
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
                     val decoded = BitmapFactory.decodeStream(input) ?: return@withContext null
-                    val scaled = downscaleIfNeeded(decoded, maxEdge = 1280)
+                    val oriented = applyExifOrientation(decoded, orientation)
+                    val scaled = downscaleIfNeeded(oriented, maxEdge = 1280)
                     FileOutputStream(target).use { out ->
                         scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
                     }
-                    if (scaled !== decoded) decoded.recycle()
+                    if (scaled !== oriented) oriented.recycle()
+                    if (oriented !== decoded && !decoded.isRecycled) decoded.recycle()
                     fileName
                 }
             } catch (e: Exception) {
@@ -74,13 +80,16 @@ class FlowMediaStore(private val context: Context) {
                     sampleSize *= 2
                 }
 
+                val orientation = readExifOrientation(uri)
                 val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
                 val decoded = appContext.contentResolver.openInputStream(uri)?.use { stream ->
                     BitmapFactory.decodeStream(stream, null, opts)
                 } ?: return@withContext null
 
-                val scaled = downscaleIfNeeded(decoded, maxEdge = maxEdge)
-                if (scaled !== decoded) decoded.recycle()
+                val oriented = applyExifOrientation(decoded, orientation)
+                val scaled = downscaleIfNeeded(oriented, maxEdge = maxEdge)
+                if (scaled !== oriented) oriented.recycle()
+                if (oriented !== decoded && !decoded.isRecycled) decoded.recycle()
                 scaled
             } catch (e: Exception) {
                 Log.e(MEDIA_TAG, "Failed to decode bitmap from Photo Picker URI", e)
@@ -108,6 +117,38 @@ class FlowMediaStore(private val context: Context) {
                 null
             }
         }
+
+    private fun readExifOrientation(uri: Uri): Int = runCatching {
+        appContext.contentResolver.openInputStream(uri)?.use { stream ->
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        } ?: ExifInterface.ORIENTATION_NORMAL
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    private fun applyExifOrientation(src: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return src
+        }
+        return runCatching {
+            Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+        }.getOrDefault(src)
+    }
 
     private fun downscaleIfNeeded(src: Bitmap, maxEdge: Int): Bitmap {
         val largest = maxOf(src.width, src.height)
