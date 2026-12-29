@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AgentMessage
 import com.example.data.StoryboardSuggestion
 import com.example.ui.components.MonoBadge
+import com.example.viewmodel.AgentPanelMode
+import com.example.viewmodel.ProductAnalysisUiState
 
 @Composable
 fun FlowAgentTab(
@@ -53,6 +56,15 @@ fun FlowAgentTab(
     streamingReply: String?,
     storyboardSuggestions: List<StoryboardSuggestion>,
     isBusy: Boolean,
+    panelMode: AgentPanelMode,
+    productImageUri: Uri?,
+    productNote: String,
+    productAnalysisState: ProductAnalysisUiState,
+    onSelectPanelMode: (AgentPanelMode) -> Unit,
+    onSelectProductPhoto: (Uri?) -> Unit,
+    onProductNoteChange: (String) -> Unit,
+    onAnalyzeProduct: () -> Unit,
+    onSendProductPromptToStudio: (String) -> Unit,
     onSendMessage: (String) -> Unit,
     onRequestStoryboard: (String) -> Unit,
     onApplySuggestion: (StoryboardSuggestion) -> Unit,
@@ -86,10 +98,10 @@ fun FlowAgentTab(
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 Column {
                     Text("Flow Agent", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
-                    Text("Sutradara AI · Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Sutradara & Analisa Produk AI · Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (messages.isNotEmpty() || storyboardSuggestions.isNotEmpty()) {
+            if (panelMode == AgentPanelMode.CHAT && (messages.isNotEmpty() || storyboardSuggestions.isNotEmpty())) {
                 IconButton(onClick = onClearHistory) {
                     Icon(
                         Icons.Rounded.DeleteSweep,
@@ -98,6 +110,62 @@ fun FlowAgentTab(
                     )
                 }
             }
+        }
+
+        // Mode switcher: Chat & Storyboard | Analisa Produk
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AgentPanelMode.entries.forEach { mode ->
+                val selected = mode == panelMode
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.outline
+                    ),
+                    onClick = { onSelectPanelMode(mode) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("agent_mode_${mode.name.lowercase()}"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (panelMode == AgentPanelMode.PRODUCT) {
+            ProductAnalyzerPanel(
+                selectedImageUri = productImageUri,
+                productNote = productNote,
+                analysisState = productAnalysisState,
+                onSelectImage = onSelectProductPhoto,
+                onNoteChange = onProductNoteChange,
+                onAnalyzeClick = onAnalyzeProduct,
+                onSendPromptToStudio = onSendProductPromptToStudio,
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
         }
 
         // Conversation + Storyboard Suggestions

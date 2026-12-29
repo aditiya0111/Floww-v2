@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.CameraMotion
 import com.example.data.FlowAspectRatio
 import com.example.data.FlowModel
+import com.example.data.ProductAnalysis
 import com.example.data.StoryboardSuggestion
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -124,6 +125,61 @@ class FlowAiEngine {
                 text("Buat tepat 3 shot storyboard sinematik berurutan (establishing, fokus utama, finale) dalam Bahasa Indonesia.")
             },
             generationConfig = storyboardConfig(ThinkingLevel.MINIMAL)
+        )
+    }
+
+    private val productAnalysisSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "productName" to Schema.string(description = "Nama atau jenis produk yang terlihat di foto"),
+                "category" to Schema.string(description = "Kategori singkat produk, mis. Skincare, Minuman, Fashion, Gadget"),
+                "visualHighlight" to Schema.string(description = "Daya tarik visual utama produk yang terlihat di foto"),
+                "hooks" to Schema.array(
+                    items = Schema.string(),
+                    description = "Tepat 3 kalimat Hook 3 detik pertama yang menarik perhatian untuk video pendek/iklan"
+                ),
+                "problem" to Schema.string(description = "Masalah spesifik target pembeli yang relevan dengan produk ini"),
+                "solution" to Schema.string(description = "Bagaimana produk ini menyelesaikan masalah tersebut secara meyakinkan"),
+                "ctrScore" to Schema.integer(description = "Prediksi skor potensi CTR foto produk dari 1 sampai 100"),
+                "ctaText" to Schema.string(description = "Kalimat Call-to-Action (CTA) singkat dan kuat untuk mendorong klik/beli"),
+                "ctrTips" to Schema.array(
+                    items = Schema.string(),
+                    description = "3 saran konkret untuk meningkatkan CTR thumbnail, komposisi foto, atau copy iklan"
+                ),
+                "captionHeadline" to Schema.string(description = "1 headline/caption singkat siap pakai untuk postingan atau iklan"),
+                "scenePromptIdea" to Schema.string(description = "1 prompt visual sinematik siap pakai untuk membuat adegan iklan produk ini di Studio"),
+            )
+        )
+    }
+
+    private val productSystemPrompt =
+        "Kamu adalah ahli strategi konten video pendek & performance marketer Indonesia. " +
+            "Analisa foto produk secara jujur berdasarkan elemen visual yang terlihat (warna, kemasan, pencahayaan, kontras, komposisi, keterbacaan). " +
+            "Buat Hook yang tajam, Problem & Solusi yang relevan, skor potensi CTR (1-100), Call-to-Action (CTA), tips peningkatan CTR, dan prompt adegan studio. " +
+            "Semua output wajib dalam Bahasa Indonesia yang natural dan siap pakai untuk jualan."
+
+    private fun productAnalysisConfig(level: ThinkingLevel) = generationConfig {
+        responseMimeType = "application/json"
+        responseSchema = productAnalysisSchema
+        maxOutputTokens = 4096
+        thinkingConfig = thinkingConfig {
+            thinkingLevel = level
+        }
+    }
+
+    private val primaryProductModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            systemInstruction = content { text(productSystemPrompt) },
+            generationConfig = productAnalysisConfig(ThinkingLevel.LOW)
+        )
+    }
+
+    private val fallbackProductModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            systemInstruction = content { text(productSystemPrompt) },
+            generationConfig = productAnalysisConfig(ThinkingLevel.MINIMAL)
         )
     }
 
@@ -250,6 +306,70 @@ class FlowAiEngine {
                 )
             }
         }
+    }
+
+    suspend fun analyzeProductPhoto(
+        bitmap: Bitmap,
+        extraNote: String = "",
+    ): ProductAnalysis {
+        val promptContent = content {
+            image(bitmap)
+            text(
+                buildString {
+                    append("Analisa foto produk ini secara detail untuk konten video pendek/iklan (TikTok, Reels, Shorts, Marketplace). ")
+                    append("Buat 3 Hook 3 detik pertama, 1 Problem utama, 1 Solusi produk, skor potensi CTR (1-100), 1 CTA yang menjual, 3 tips optimasi CTR, 1 headline caption, dan 1 prompt visual iklan sinematik.")
+                    if (extraNote.isNotBlank()) {
+                        append("\nCatatan tambahan dari penjual: ${extraNote.trim()}")
+                    }
+                }
+            )
+        }
+
+        val jsonText = runWithFallback(primaryProductModel, fallbackProductModel) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(promptContent).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            buffer.toString()
+        }
+
+        if (jsonText.isBlank()) {
+            throw IllegalStateException("Model AI mengembalikan hasil analisa kosong.")
+        }
+
+        val root = JSONObject(jsonText)
+        val hooksArr = root.optJSONArray("hooks")
+        val hooks = buildList {
+            if (hooksArr != null) {
+                for (i in 0 until hooksArr.length()) {
+                    val item = hooksArr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }
+        val tipsArr = root.optJSONArray("ctrTips")
+        val tips = buildList {
+            if (tipsArr != null) {
+                for (i in 0 until tipsArr.length()) {
+                    val item = tipsArr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }
+
+        return ProductAnalysis(
+            productName = root.optString("productName", "Produk"),
+            category = root.optString("category", "Umum"),
+            visualHighlight = root.optString("visualHighlight", ""),
+            hooks = hooks,
+            problem = root.optString("problem", ""),
+            solution = root.optString("solution", ""),
+            ctrScore = root.optInt("ctrScore", 70).coerceIn(1, 100),
+            ctaText = root.optString("ctaText", ""),
+            ctrTips = tips,
+            captionHeadline = root.optString("captionHeadline", ""),
+            scenePromptIdea = root.optString("scenePromptIdea", ""),
+        )
     }
 
     suspend fun generateFrameImage(

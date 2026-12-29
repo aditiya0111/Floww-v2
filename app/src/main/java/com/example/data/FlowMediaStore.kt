@@ -60,6 +60,34 @@ class FlowMediaStore(private val context: Context) {
             }
         }
 
+    suspend fun loadBitmapFromUri(uri: Uri, maxEdge: Int = 1024): Bitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+                var sampleSize = 1
+                while (maxOf(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize) > maxEdge * 2) {
+                    sampleSize *= 2
+                }
+
+                val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val decoded = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, opts)
+                } ?: return@withContext null
+
+                val scaled = downscaleIfNeeded(decoded, maxEdge = maxEdge)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            } catch (e: Exception) {
+                Log.e(MEDIA_TAG, "Failed to decode bitmap from Photo Picker URI", e)
+                null
+            }
+        }
+
     suspend fun loadBitmapForAi(localImagePath: String, sampleResKey: String): Bitmap? =
         withContext(Dispatchers.IO) {
             try {

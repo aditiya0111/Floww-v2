@@ -96,6 +96,7 @@ fun StudioCanvasTab(
     onToggleTimeline: (SceneShot) -> Unit,
     onSeedTemplate: () -> Unit,
     onOpenScenebuilder: () -> Unit,
+    onOpenProductAnalyzer: () -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -113,6 +114,49 @@ fun StudioCanvasTab(
     ) {
         item {
             StatusBanner(state = bannerState, onDismiss = onDismissBanner)
+        }
+
+        // Quick 1-tap shortcut to AI Product Photo Analyzer (Hook, Problem & Solusi, CTR)
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
+                onClick = onOpenProductAnalyzer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_open_product_analyzer_button"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Analisa Foto Produk → Hook, Problem & CTR",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Pilih foto produk dari galeri untuk hasil copywriting & skor CTR AI.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    MonoBadge(
+                        text = "BARU",
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    )
+                }
+            }
         }
 
         // --- Stage / Active Preview Canvas ---

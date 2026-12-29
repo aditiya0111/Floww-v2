@@ -234,6 +234,40 @@ data class StoryboardSuggestion(
     val durationSec: Int,
 )
 
+data class ProductAnalysis(
+    val productName: String,
+    val category: String,
+    val visualHighlight: String,
+    val hooks: List<String>,
+    val problem: String,
+    val solution: String,
+    val ctrScore: Int,
+    val ctaText: String,
+    val ctrTips: List<String>,
+    val captionHeadline: String,
+    val scenePromptIdea: String,
+) {
+    fun toCopyableText(): String = buildString {
+        appendLine("📦 Produk: $productName ($category)")
+        appendLine("✨ Daya Tarik Visual: $visualHighlight")
+        appendLine()
+        appendLine("🎣 HOOK (3 Detik Pertama):")
+        hooks.forEachIndexed { idx, hook -> appendLine("${idx + 1}. $hook") }
+        appendLine()
+        appendLine("❗ PROBLEM:")
+        appendLine(problem)
+        appendLine()
+        appendLine("✅ SOLUSI:")
+        appendLine(solution)
+        appendLine()
+        appendLine("📈 SKOR CTR: $ctrScore/100")
+        appendLine("🔥 CTA: $ctaText")
+        appendLine("📝 Headline/Caption: $captionHeadline")
+        appendLine("💡 Tips Optimasi CTR:")
+        ctrTips.forEachIndexed { idx, tip -> appendLine("${idx + 1}. $tip") }
+    }.trim()
+}
+
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(

@@ -18,6 +18,7 @@ import com.example.data.GenerationMode
 import com.example.data.Ingredient
 import com.example.data.IngredientCategory
 import com.example.data.PlanStatus
+import com.example.data.ProductAnalysis
 import com.example.data.Project
 import com.example.data.QuotaCheckResult
 import com.example.data.STYLE_PRESETS
@@ -51,6 +52,18 @@ enum class FlowTab(val label: String) {
     INGREDIENTS("Ingredients"),
     AGENT("Flow Agent"),
     ADMIN("Admin"),
+}
+
+enum class AgentPanelMode(val label: String) {
+    CHAT("Chat & Storyboard"),
+    PRODUCT("Analisa Produk"),
+}
+
+sealed interface ProductAnalysisUiState {
+    data object Idle : ProductAnalysisUiState
+    data object Loading : ProductAnalysisUiState
+    data class Success(val data: ProductAnalysis) : ProductAnalysisUiState
+    data class Error(val message: String) : ProductAnalysisUiState
 }
 
 sealed interface GenerationBannerState {
@@ -139,6 +152,18 @@ class FlowStudioViewModel(
 
     private val _showUpgradeDialog = MutableStateFlow(false)
     val showUpgradeDialog: StateFlow<Boolean> = _showUpgradeDialog.asStateFlow()
+
+    private val _agentPanelMode = MutableStateFlow(AgentPanelMode.CHAT)
+    val agentPanelMode: StateFlow<AgentPanelMode> = _agentPanelMode.asStateFlow()
+
+    private val _productImageUri = MutableStateFlow<Uri?>(null)
+    val productImageUri: StateFlow<Uri?> = _productImageUri.asStateFlow()
+
+    private val _productNote = MutableStateFlow("")
+    val productNote: StateFlow<String> = _productNote.asStateFlow()
+
+    private val _productAnalysisState = MutableStateFlow<ProductAnalysisUiState>(ProductAnalysisUiState.Idle)
+    val productAnalysisState: StateFlow<ProductAnalysisUiState> = _productAnalysisState.asStateFlow()
 
     // --- Firestore Real-Time Streams with Two-Tier Unwrapping ---
     val projectsState: StateFlow<UiState<List<Project>>> = repository.observeProjects()
@@ -702,6 +727,66 @@ class FlowStudioViewModel(
         _promptText.value = suggestion.prompt.take(900)
         _selectedMotion.value = suggestion.cameraMotion
         _activeTab.value = FlowTab.STUDIO
+    }
+
+    // --- Product Photo Analyzer (Hook, Problem & Solusi, CTR) ---
+    fun selectAgentPanelMode(mode: AgentPanelMode) {
+        _agentPanelMode.value = mode
+    }
+
+    fun openProductAnalyzer() {
+        _agentPanelMode.value = AgentPanelMode.PRODUCT
+        _activeTab.value = FlowTab.AGENT
+    }
+
+    fun selectProductPhoto(uri: Uri?) {
+        _productImageUri.value = uri
+        if (_productAnalysisState.value is ProductAnalysisUiState.Error) {
+            _productAnalysisState.value = ProductAnalysisUiState.Idle
+        }
+    }
+
+    fun updateProductNote(note: String) {
+        _productNote.value = note.take(300)
+    }
+
+    fun analyzeSelectedProductPhoto() {
+        val uri = _productImageUri.value ?: run {
+            _productAnalysisState.value = ProductAnalysisUiState.Error("Pilih foto produk terlebih dahulu.")
+            return
+        }
+        if (_productAnalysisState.value is ProductAnalysisUiState.Loading) return
+        viewModelScope.launch {
+            _productAnalysisState.value = ProductAnalysisUiState.Loading
+            try {
+                val bitmap = mediaStore.loadBitmapFromUri(uri, maxEdge = 1024)
+                    ?: throw IllegalStateException("Gagal membaca foto produk. Pilih gambar JPG/PNG lain.")
+                val result = aiEngine.analyzeProductPhoto(bitmap, _productNote.value)
+                _productAnalysisState.value = ProductAnalysisUiState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "analyzeSelectedProductPhoto timed out", e)
+                _productAnalysisState.value = ProductAnalysisUiState.Error(
+                    "Analisa foto produk habis waktu. Coba lagi."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "analyzeSelectedProductPhoto failed", e)
+                val msg = e.localizedMessage.orEmpty()
+                val friendly = if (msg.contains("FirebaseApp", ignoreCase = true) && msg.contains("initialized", ignoreCase = true)) {
+                    "Firebase AI belum terkonfigurasi pada build ini (google-services.json belum tersedia)."
+                } else {
+                    msg.ifBlank { "Gagal menganalisa foto produk." }
+                }
+                _productAnalysisState.value = ProductAnalysisUiState.Error(friendly)
+            }
+        }
+    }
+
+    fun applyProductPromptToStudio(prompt: String) {
+        _promptText.value = prompt.take(900)
+        _activeTab.value = FlowTab.STUDIO
+        _generationState.value = GenerationBannerState.Notice("Prompt iklan dari analisa produk dikirim ke Studio.")
     }
 
     fun clearAgentHistory() {

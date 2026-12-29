@@ -125,6 +125,10 @@ fun FlowStudioRoot(
     val studioConfig by viewModel.studioConfigState.collectAsStateWithLifecycle()
     val currentUserProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
     val showUpgradeDialog by viewModel.showUpgradeDialog.collectAsStateWithLifecycle()
+    val agentPanelMode by viewModel.agentPanelMode.collectAsStateWithLifecycle()
+    val productImageUri by viewModel.productImageUri.collectAsStateWithLifecycle()
+    val productNote by viewModel.productNote.collectAsStateWithLifecycle()
+    val productAnalysisState by viewModel.productAnalysisState.collectAsStateWithLifecycle()
     val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
     val adminEntriesState by viewModel.adminEntriesState.collectAsStateWithLifecycle()
 
@@ -400,6 +404,7 @@ fun FlowStudioRoot(
                     onToggleTimeline = viewModel::toggleShotOnTimeline,
                     onSeedTemplate = viewModel::seedTemplateIntoCurrentProject,
                     onOpenScenebuilder = { viewModel.selectTab(FlowTab.SCENEBUILDER) },
+                    onOpenProductAnalyzer = viewModel::openProductAnalyzer,
                     onDismissBanner = viewModel::dismissBanner,
                     modifier = contentMod,
                 )
@@ -426,6 +431,15 @@ fun FlowStudioRoot(
                     streamingReply = streamingReply,
                     storyboardSuggestions = storyboardSuggestions,
                     isBusy = isAgentBusy,
+                    panelMode = agentPanelMode,
+                    productImageUri = productImageUri,
+                    productNote = productNote,
+                    productAnalysisState = productAnalysisState,
+                    onSelectPanelMode = viewModel::selectAgentPanelMode,
+                    onSelectProductPhoto = viewModel::selectProductPhoto,
+                    onProductNoteChange = viewModel::updateProductNote,
+                    onAnalyzeProduct = viewModel::analyzeSelectedProductPhoto,
+                    onSendProductPromptToStudio = viewModel::applyProductPromptToStudio,
                     onSendMessage = viewModel::sendAgentMessage,
                     onRequestStoryboard = viewModel::requestStoryboardBreakdown,
                     onApplySuggestion = viewModel::applySuggestionToPrompt,
@@ -506,6 +520,15 @@ fun FlowStudioRoot(
                                 streamingReply = streamingReply,
                                 storyboardSuggestions = storyboardSuggestions,
                                 isBusy = isAgentBusy,
+                                panelMode = agentPanelMode,
+                                productImageUri = productImageUri,
+                                productNote = productNote,
+                                productAnalysisState = productAnalysisState,
+                                onSelectPanelMode = viewModel::selectAgentPanelMode,
+                                onSelectProductPhoto = viewModel::selectProductPhoto,
+                                onProductNoteChange = viewModel::updateProductNote,
+                                onAnalyzeProduct = viewModel::analyzeSelectedProductPhoto,
+                                onSendProductPromptToStudio = viewModel::applyProductPromptToStudio,
                                 onSendMessage = viewModel::sendAgentMessage,
                                 onRequestStoryboard = viewModel::requestStoryboardBreakdown,
                                 onApplySuggestion = viewModel::applySuggestionToPrompt,
