@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flow Studio — Halaman Tidak Ditemukan (404)</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #12151e;
+      --border: #2a3142;
+      --cyan: #47c5fb;
+      --amber: #f59e0b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .panel {
+      width: min(520px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+    }
+    .code {
+      display: inline-block;
+      margin: 0 auto;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--amber);
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.55; }
+    .url-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: var(--cyan);
+      word-break: break-all;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 6px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 18px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-primary {
+      background: var(--cyan);
+      color: #041d29;
+    }
+    .btn-secondary {
+      background: #1a1f2b;
+      color: var(--text);
+      border-color: var(--border);
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <span class="code">ERROR 404 · NOT FOUND</span>
+    <h1>Halaman tidak ditemukan</h1>
+    <p>Alamat yang dibuka tidak tersedia atau belum selesai di-deploy di GitHub Pages. Anda bisa mencoba lagi atau kembali ke beranda Flow Studio.</p>
+    <div class="url-box" id="missing-url">Memeriksa URL...</div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="retry-btn">Coba Lagi</button>
+      <a class="btn btn-secondary" id="home-btn" href="./index.html">Kembali ke Beranda</a>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const missingUrl = window.location.href;
+      console.error("[FlowWeb 404] URL tidak ditemukan:", missingUrl);
+      document.getElementById("missing-url").textContent = missingUrl;
+
+      // Compute GitHub Pages base path safely (handles /<repo>/... subpaths)
+      const host = window.location.hostname || "";
+      const parts = window.location.pathname.split("/").filter(Boolean);
+      const basePath = host.endsWith(".github.io") && parts.length >= 1
+        ? "/" + parts[0] + "/index.html"
+        : "./index.html";
+
+      document.getElementById("home-btn").setAttribute("href", basePath);
+      document.getElementById("retry-btn").addEventListener("click", () => {
+        window.location.reload();
+      });
+    })();
+  </script>
+</body>
+</html>

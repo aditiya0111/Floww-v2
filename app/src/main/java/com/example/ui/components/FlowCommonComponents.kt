@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -91,6 +92,9 @@ fun FlowMediaThumbnail(
             contentDescription = contentDescription,
             placeholder = previewPainter,
             error = previewPainter,
+            onError = { state ->
+                Log.w("FlowMedia", "Gagal memuat gambar path='$localImagePath' key='$sampleResKey'", state.result.throwable)
+            },
             contentScale = contentScale,
             modifier = modifier,
         )

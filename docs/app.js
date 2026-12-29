@@ -22,7 +22,37 @@
     copyDanaBtn: document.getElementById("copy-dana-btn"),
     copyDanaFeedback: document.getElementById("copy-dana-feedback"),
     danaNumber: document.getElementById("dana-number"),
+    errorPanel: document.getElementById("sync-error-panel"),
+    errorTitle: document.getElementById("sync-error-title"),
+    errorDetail: document.getElementById("sync-error-detail"),
+    errorLog: document.getElementById("sync-error-log"),
+    errorRetryBtn: document.getElementById("error-retry-btn"),
+    errorHomeBtn: document.getElementById("error-home-btn"),
   };
+
+  let lastRepoAttempt = "";
+  const diagnosticLines = [];
+
+  function logDiag(level, message) {
+    const line = `[FlowWeb] ${message}`;
+    diagnosticLines.push(line);
+    if (diagnosticLines.length > 6) diagnosticLines.shift();
+    if (level === "error") console.error(line);
+    else if (level === "warn") console.warn(line);
+    else console.info(line);
+  }
+
+  function showErrorPanel(title, detail) {
+    el.errorTitle.textContent = title;
+    el.errorDetail.textContent = detail;
+    el.errorLog.textContent = diagnosticLines.join("\n");
+    el.errorPanel.hidden = false;
+  }
+
+  function hideErrorPanel() {
+    el.errorPanel.hidden = true;
+    diagnosticLines.length = 0;
+  }
 
   function isValidSafeGithubUrl(url) {
     return typeof url === "string" && url.startsWith("https://github.com/");
@@ -52,6 +82,15 @@
     el.syncText.textContent = message;
   }
 
+  function computeHomeUrl() {
+    const host = window.location.hostname || "";
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (host.endsWith(".github.io") && parts.length >= 1) {
+      return `/${parts[0]}/index.html`;
+    }
+    return "./index.html";
+  }
+
   function detectRepoFromLocation() {
     const params = new URLSearchParams(window.location.search);
     const fromQuery = (params.get("repo") || "").trim();
@@ -72,17 +111,25 @@
   }
 
   async function loadMetaFile() {
+    const metaUrl = "./repo-meta.json";
     try {
-      const res = await fetch("./repo-meta.json", { cache: "no-store" });
-      if (!res.ok) return null;
+      const res = await fetch(metaUrl, { cache: "no-store" });
+      if (!res.ok) {
+        logDiag("warn", `HTTP ${res.status} saat memuat ${metaUrl}`);
+        return null;
+      }
       return await res.json();
-    } catch {
+    } catch (err) {
+      logDiag("warn", `Gagal memuat ${metaUrl}: ${err && err.message ? err.message : "network error"}`);
       return null;
     }
   }
 
   async function syncFromGithub(repo) {
     const clean = (repo || "").trim();
+    lastRepoAttempt = clean;
+    hideErrorPanel();
+
     if (!REPO_PATTERN.test(clean)) {
       setStatus("error", "Masukkan repo GitHub (format: username/repo)");
       el.downloadBtn.setAttribute("aria-disabled", "true");
@@ -107,6 +154,7 @@
     ];
 
     let releaseData = null;
+    let saw404 = false;
     for (const url of endpoints) {
       try {
         const res = await fetch(url, {
@@ -115,19 +163,28 @@
         });
         if (res.ok) {
           releaseData = await res.json();
+          logDiag("info", `Berhasil memuat rilis dari ${url}`);
           break;
         }
-      } catch {
-        // Try next endpoint
+        if (res.status === 404) saw404 = true;
+        logDiag("warn", `HTTP ${res.status} (${res.statusText || "Not Found"}) pada URL: ${url}`);
+      } catch (err) {
+        logDiag("error", `Network error pada URL: ${url} — ${err && err.message ? err.message : err}`);
       }
     }
 
     if (!releaseData) {
-      setStatus("idle", `Siap diunduh (tautan langsung ${clean})`);
+      setStatus("error", `Rilis ${clean} belum ditemukan / Private`);
       el.releaseTag.textContent = "latest-apk";
       el.releaseBody.textContent =
-        "Info detail API GitHub tidak dapat dimuat (kemungkinan repo berstatus Private atau rilis belum selesai dibangun). Gunakan tombol Download untuk membuka rilis langsung di GitHub.";
-      el.downloadHint.textContent = `Tautan fallback aktif ke ${clean}/releases/latest.`;
+        "Rilis APK belum tersedia dari GitHub API. Pastikan workflow Build & Publish Android APK sudah berjalan sukses.";
+      el.downloadHint.textContent = `Tautan fallback: ${clean}/releases/latest.`;
+      showErrorPanel(
+        saw404 ? "Rilis APK belum ditemukan (404)" : "Gagal menghubungi GitHub API",
+        saw404
+          ? "Tag rilis 'latest-apk' belum ada atau repositori bersifat Private. Jalankan workflow GitHub Actions lalu klik Coba Lagi."
+          : "Tidak dapat menghubungi api.github.com. Periksa koneksi internet Anda lalu klik Coba Lagi."
+      );
       return;
     }
 
@@ -143,6 +200,7 @@
       el.releaseSize.textContent = formatBytes(apkAsset.size);
       el.releaseDownloads.textContent = String(apkAsset.download_count ?? 0);
     } else {
+      logDiag("warn", `Aset .apk tidak ditemukan di rilis ${releaseData.tag_name || "latest-apk"}`);
       el.releaseFile.textContent = "app-debug.apk";
       el.releaseSize.textContent = "—";
       el.releaseDownloads.textContent = "—";
@@ -157,6 +215,24 @@
     el.releaseBody.textContent = (releaseData.body || "Build APK otomatis dari GitHub Actions.").trim();
     el.downloadHint.textContent = `Tersinkronisasi dengan ${clean} (${el.releaseTag.textContent}).`;
     setStatus("synced", `Tersinkronisasi · ${clean}`);
+  }
+
+  function setupResourceErrorLogging() {
+    window.addEventListener(
+      "error",
+      (event) => {
+        const target = event.target;
+        if (target && target !== window) {
+          const url = target.src || target.href || "(aset tidak diketahui)";
+          logDiag("error", `Aset gagal dimuat (kemungkinan 404): ${url}`);
+          showErrorPanel(
+            "Ada aset halaman yang gagal dimuat",
+            "Salah satu file gambar/CSS/JS tidak ditemukan. Muat ulang halaman atau kembali ke beranda."
+          );
+        }
+      },
+      true
+    );
   }
 
   function setupCopyDana() {
@@ -184,7 +260,14 @@
   }
 
   async function init() {
+    setupResourceErrorLogging();
     setupCopyDana();
+
+    el.errorHomeBtn.setAttribute("href", computeHomeUrl());
+    el.errorRetryBtn.addEventListener("click", () => {
+      if (lastRepoAttempt) syncFromGithub(lastRepoAttempt);
+      else window.location.reload();
+    });
 
     el.repoSyncBtn.addEventListener("click", () => {
       const value = (el.repoInput.value || "").trim();

@@ -296,6 +296,52 @@ a {
   color: var(--cyan);
 }
 
+.error-panel {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(61, 20, 25, 0.85);
+  border: 1px solid rgba(255, 107, 107, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.error-panel strong {
+  color: var(--error);
+  font-size: 0.92rem;
+}
+
+.error-panel p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.error-log {
+  font-size: 0.74rem;
+  color: var(--amber);
+  background: rgba(9, 11, 16, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  word-break: break-all;
+  white-space: pre-line;
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
 /* Release Card */
 .release-card {
   background: rgba(18, 21, 30, 0.92);

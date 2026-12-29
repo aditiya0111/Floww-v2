@@ -144,6 +144,7 @@ class FlowAiEngine {
         block: suspend (GenerativeModel) -> T,
     ): T {
         try {
+            Log.d(TAG, "Calling primary Firebase AI model...")
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
@@ -151,9 +152,18 @@ class FlowAiEngine {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientFailure(e)) throw e
-            Log.w(TAG, "Primary model transient failure; falling back", e)
+            val msg = e.message.orEmpty()
+            if (msg.contains("404") || msg.contains("NOT_FOUND", ignoreCase = true)) {
+                Log.e(TAG, "HTTP 404 / NOT_FOUND from Firebase AI primary model (detail: $msg)", e)
+                throw IllegalStateException("Endpoint/model AI tidak ditemukan (404). Detail: $msg", e)
+            }
+            if (!isTransientFailure(e)) {
+                Log.e(TAG, "Non-transient failure from Firebase AI primary model: $msg", e)
+                throw e
+            }
+            Log.w(TAG, "Primary model transient failure; falling back to gemini-3.5-flash-lite", e)
         }
+        Log.d(TAG, "Calling fallback Firebase AI model: gemini-3.5-flash-lite")
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
@@ -265,17 +275,27 @@ class FlowAiEngine {
             generationConfig = config,
         )
 
-        val response = withTimeout(IMAGE_TIMEOUT_MS) {
-            if (referenceBitmaps.isEmpty()) {
-                imageModel.generateContent(promptText)
-            } else {
-                imageModel.generateContent(
-                    content {
-                        referenceBitmaps.take(3).forEach { bmp -> image(bmp) }
-                        text(promptText)
-                    }
-                )
+        Log.d(TAG, "Calling Firebase AI image model=${modelChoice.wire} ratio=${aspectRatio.wire}")
+        val response = try {
+            withTimeout(IMAGE_TIMEOUT_MS) {
+                if (referenceBitmaps.isEmpty()) {
+                    imageModel.generateContent(promptText)
+                } else {
+                    imageModel.generateContent(
+                        content {
+                            referenceBitmaps.take(3).forEach { bmp -> image(bmp) }
+                            text(promptText)
+                        }
+                    )
+                }
             }
+        } catch (e: Exception) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("404") || msg.contains("NOT_FOUND", ignoreCase = true)) {
+                Log.e(TAG, "HTTP 404 / NOT_FOUND from image model=${modelChoice.wire}: $msg", e)
+                throw IllegalStateException("Model gambar ${modelChoice.wire} tidak ditemukan (404).", e)
+            }
+            throw e
         }
 
         val imagePart = response.candidates.firstOrNull()

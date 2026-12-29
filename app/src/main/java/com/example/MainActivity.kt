@@ -1,6 +1,9 @@
 package com.example
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -25,12 +28,15 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
+private const val BOOT_LOG_TAG = "FlowStudioBoot"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Configure Firebase App Check with launch intent BEFORE any UI or Firebase ops
         configureAppCheck(this, intent)
+        logStartupDiagnostics()
 
         // STEP 2: Enable edge-to-edge rendering
         enableEdgeToEdge()
@@ -41,6 +47,17 @@ class MainActivity : ComponentActivity() {
                 FlowAppContent()
             }
         }
+    }
+
+    private fun logStartupDiagnostics() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val isValidated = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        Log.i(
+            BOOT_LOG_TAG,
+            "Flow Studio start: appId=${BuildConfig.APPLICATION_ID}, version=${BuildConfig.VERSION_NAME}, debug=${BuildConfig.DEBUG}, internet=$hasInternet, validated=$isValidated",
+        )
     }
 }
 
