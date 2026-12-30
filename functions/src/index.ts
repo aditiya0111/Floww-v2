@@ -27,6 +27,16 @@ const MAX_PROMPT_LENGTH = 900;
 
 const PREMIUM_DAILY_LIMIT = 1;
 const PREMIUM_MONTHLY_LIMIT = 20;
+const GLOBAL_DAILY_LIMIT = Math.max(
+  1,
+  Number.parseInt(process.env.MAX_GLOBAL_DAILY_VEO_JOBS || "10", 10) || 10
+);
+const ACTIVE_JOB_LOCK_MS = 5 * 60 * 1000; // 5 minutes
+
+function isRateLimitError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return msg.includes("429") || msg.includes("resource_exhausted") || msg.includes("rate limit") || msg.includes("quota");
+}
 
 interface AuthContext {
   uid: string;
@@ -95,6 +105,26 @@ function isValidJobId(id: unknown): id is string {
   return typeof id === "string" && /^[a-f0-9-]{16,64}$/i.test(id);
 }
 
+async function releaseUserJobLock(uid: string, jobId: string): Promise<void> {
+  if (!uid) return;
+  const lockRef = db.collection("veo_user_locks").doc(uid);
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(lockRef);
+      if (snap.data()?.jobId === jobId) {
+        tx.set(lockRef, {
+          jobId,
+          status: "IDLE",
+          startedAtMs: 0,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  } catch (lockErr) {
+    console.error("Failed to release Veo lock", { jobId, uid, lockErr });
+  }
+}
+
 /**
  * Starts an asynchronous Veo video generation job.
  * Requires a valid Firebase Auth ID token AND either Admin access or PREMIUM Veo plan quota.
@@ -150,18 +180,40 @@ export const generateVeoVideo = onRequest(
       }
     }
 
-    // Server-side plan & quota check inside a Firestore transaction
+    // Server-side plan, global daily safety cap, active-job lock & quota check inside a transaction
     const profileRef = db.collection("user_profiles").doc(caller.uid);
+    const lockRef = db.collection("veo_user_locks").doc(caller.uid);
     const jobId = crypto.randomUUID();
     const jobRef = db.collection("veo_jobs").doc(jobId);
 
     let quotaConsumed = false;
+    let globalConsumed = false;
+    let lockAcquired = false;
     const keys = getUtcPeriodKeys();
-    if (!caller.isAdmin) {
-      try {
-        await db.runTransaction(async (tx) => {
-          const snap = await tx.get(profileRef);
-          const data = snap.data() || {};
+    const usageRef = db.collection("veo_usage").doc(keys.dayKey);
+    const nowMs = Date.now();
+
+    try {
+      await db.runTransaction(async (tx) => {
+        const [profileSnap, usageSnap, lockSnap] = await Promise.all([
+          tx.get(profileRef),
+          tx.get(usageRef),
+          tx.get(lockRef),
+        ]);
+
+        const lockData = lockSnap.data() || {};
+        const lockedAtMs = Number(lockData.startedAtMs || 0);
+        if (lockData.status === "PROCESSING" && nowMs - lockedAtMs < ACTIVE_JOB_LOCK_MS) {
+          throw new Error("JOB_ALREADY_RUNNING");
+        }
+
+        const globalCount = Number(usageSnap.data()?.count || 0);
+        if (!caller.isAdmin && globalCount >= GLOBAL_DAILY_LIMIT) {
+          throw new Error("GLOBAL_DAILY_LIMIT");
+        }
+
+        if (!caller.isAdmin) {
+          const data = profileSnap.data() || {};
           const planStatus = typeof data.planStatus === "string" ? data.planStatus : "GRATIS";
           if (planStatus !== "PREMIUM Veo") {
             throw new Error("PLAN_REQUIRED");
@@ -185,45 +237,97 @@ export const generateVeoVideo = onRequest(
             lastWeekKey: keys.weekKey,
             lastMonthKey: keys.monthKey,
           });
+        }
+
+        tx.set(
+          usageRef,
+          {
+            dayKey: keys.dayKey,
+            count: globalCount + 1,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+
+        tx.set(lockRef, {
+          jobId,
+          status: "PROCESSING",
+          startedAtMs: nowMs,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
-        quotaConsumed = true;
-      } catch (err) {
-        const code = err instanceof Error ? err.message : "";
-        if (code === "PLAN_REQUIRED") {
-          res.status(403).json({
-            error: "Render video AI Veo khusus untuk akun Admin atau paket PREMIUM Veo.",
-          });
-          return;
-        }
-        if (code === "MONTHLY_QUOTA_EXCEEDED") {
-          res.status(429).json({ error: "Kuota bulanan PREMIUM Veo sudah habis (20/20)." });
-          return;
-        }
-        if (code === "DAILY_QUOTA_EXCEEDED") {
-          res.status(429).json({ error: "Kuota harian PREMIUM Veo sudah habis (1/1). Coba lagi besok." });
-          return;
-        }
-        res.status(500).json({ error: "Gagal memverifikasi kuota akun." });
+      });
+      quotaConsumed = !caller.isAdmin;
+      globalConsumed = true;
+      lockAcquired = true;
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      if (code === "JOB_ALREADY_RUNNING") {
+        res.status(429).json({
+          error: "Masih ada video Veo yang sedang diproses untuk akun ini. Tunggu hingga selesai.",
+        });
         return;
       }
+      if (code === "GLOBAL_DAILY_LIMIT") {
+        res.status(429).json({
+          error: `Batas aman harian server Veo tercapai (${GLOBAL_DAILY_LIMIT}/${GLOBAL_DAILY_LIMIT}). Coba lagi besok.`,
+        });
+        return;
+      }
+      if (code === "PLAN_REQUIRED") {
+        res.status(403).json({
+          error: "Render video AI Veo khusus untuk akun Admin atau paket PREMIUM Veo.",
+        });
+        return;
+      }
+      if (code === "MONTHLY_QUOTA_EXCEEDED") {
+        res.status(429).json({ error: "Kuota bulanan PREMIUM Veo sudah habis (20/20)." });
+        return;
+      }
+      if (code === "DAILY_QUOTA_EXCEEDED") {
+        res.status(429).json({ error: "Kuota harian PREMIUM Veo sudah habis (1/1). Coba lagi besok." });
+        return;
+      }
+      res.status(500).json({ error: "Gagal memverifikasi kuota akun." });
+      return;
     }
 
+    const releaseLockIfOwned = async () => {
+      if (!lockAcquired) return;
+      lockAcquired = false;
+      await releaseUserJobLock(caller.uid, jobId);
+    };
+
     const refundQuotaIfNeeded = async () => {
-      if (!quotaConsumed) return;
+      await releaseLockIfOwned();
+      if (!quotaConsumed && !globalConsumed) return;
+      const shouldRefundUser = quotaConsumed;
+      const shouldRefundGlobal = globalConsumed;
       quotaConsumed = false;
+      globalConsumed = false;
       try {
         await db.runTransaction(async (tx) => {
-          const snap = await tx.get(profileRef);
-          const data = snap.data() || {};
-          const updates: Record<string, number> = {};
-          if (data.lastDayKey === keys.dayKey && Number(data.videoHariIni || 0) > 0) {
-            updates.videoHariIni = Number(data.videoHariIni) - 1;
+          const [profileSnap, usageSnap] = await Promise.all([
+            shouldRefundUser ? tx.get(profileRef) : Promise.resolve(null),
+            shouldRefundGlobal ? tx.get(usageRef) : Promise.resolve(null),
+          ]);
+          if (profileSnap) {
+            const data = profileSnap.data() || {};
+            const updates: Record<string, number> = {};
+            if (data.lastDayKey === keys.dayKey && Number(data.videoHariIni || 0) > 0) {
+              updates.videoHariIni = Number(data.videoHariIni) - 1;
+            }
+            if (data.lastMonthKey === keys.monthKey && Number(data.videoBulanIni || 0) > 0) {
+              updates.videoBulanIni = Number(data.videoBulanIni) - 1;
+            }
+            if (Object.keys(updates).length > 0) {
+              tx.update(profileRef, updates);
+            }
           }
-          if (data.lastMonthKey === keys.monthKey && Number(data.videoBulanIni || 0) > 0) {
-            updates.videoBulanIni = Number(data.videoBulanIni) - 1;
-          }
-          if (Object.keys(updates).length > 0) {
-            tx.update(profileRef, updates);
+          if (usageSnap) {
+            const currentGlobal = Number(usageSnap.data()?.count || 0);
+            if (currentGlobal > 0) {
+              tx.set(usageRef, { count: currentGlobal - 1 }, { merge: true });
+            }
           }
         });
       } catch (refundErr) {
@@ -293,6 +397,12 @@ export const generateVeoVideo = onRequest(
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
+      if (isRateLimitError(err)) {
+        res.status(429).json({
+          error: "Antrean API Veo sedang penuh (rate limit). Kuota Anda sudah dikembalikan, coba lagi beberapa menit.",
+        });
+        return;
+      }
       res.status(502).json({ error: message.slice(0, 300) });
     }
   }
@@ -395,6 +505,7 @@ export const veoJobStatus = onRequest(
           error: errMsg.slice(0, 400),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
+        await releaseUserJobLock(String(job.userId || caller.uid), jobId);
         res.status(200).json({ jobId, status: "FAILED", error: errMsg.slice(0, 300) });
         return;
       }
@@ -440,6 +551,7 @@ export const veoJobStatus = onRequest(
         videoUrl: signedUrl,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
+      await releaseUserJobLock(String(job.userId || caller.uid), jobId);
 
       res.status(200).json({
         jobId,
@@ -448,6 +560,14 @@ export const veoJobStatus = onRequest(
         model: job.model || "",
       });
     } catch (err) {
+      if (isRateLimitError(err)) {
+        res.status(200).json({
+          jobId,
+          status: "PROCESSING",
+          model: job.model || "",
+        });
+        return;
+      }
       const message = err instanceof Error ? err.message : "Gagal memeriksa status Veo.";
       console.error("veoJobStatus failed", { jobId, uid: caller.uid, message });
       res.status(502).json({ error: message.slice(0, 300) });
