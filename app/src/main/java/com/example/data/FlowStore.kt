@@ -13,6 +13,8 @@ interface FlowStore {
     fun observeCurrentUserProfile(): Flow<UserProfile?>
     fun observeAllUserProfiles(): Flow<List<UserProfile>>
     fun observeAdmins(): Flow<List<AdminEntry>>
+    fun observeMyPaymentRequests(): Flow<List<PaymentRequest>>
+    fun observeAllPaymentRequests(): Flow<List<PaymentRequest>>
 
     suspend fun createProject(
         title: String,
@@ -61,5 +63,18 @@ interface FlowStore {
         defaultStylePreset: String,
         announcement: String,
         maintenanceEnabled: Boolean,
+    ): Result<Unit>
+
+    suspend fun submitPaymentConfirmation(
+        plan: PlanStatus,
+        paymentMethod: String,
+        senderInfo: String,
+        amountIdr: Long,
+        referenceNote: String,
+    ): Result<String>
+
+    suspend fun adminResolvePaymentRequest(
+        request: PaymentRequest,
+        approve: Boolean,
     ): Result<Unit>
 }

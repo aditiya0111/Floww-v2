@@ -141,6 +141,10 @@ fun FlowStudioRoot(
     val demoIncludeVoiceover by viewModel.demoIncludeVoiceover.collectAsStateWithLifecycle()
     val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
     val adminEntriesState by viewModel.adminEntriesState.collectAsStateWithLifecycle()
+    val myPaymentRequests by viewModel.myPaymentRequestsState.collectAsStateWithLifecycle()
+    val adminPaymentRequestsState by viewModel.adminPaymentRequestsState.collectAsStateWithLifecycle()
+    val isSubmittingPayment by viewModel.isSubmittingPayment.collectAsStateWithLifecycle()
+    val paymentFeedback by viewModel.paymentFeedback.collectAsStateWithLifecycle()
 
     val projects = (projectsState as? UiState.Success)?.data.orEmpty()
     val shots = (shotsState as? UiState.Success)?.data.orEmpty()
@@ -148,6 +152,7 @@ fun FlowStudioRoot(
     val messages = (agentState as? UiState.Success)?.data.orEmpty()
     val adminUsers = (adminUsersState as? UiState.Success)?.data.orEmpty()
     val adminEntries = (adminEntriesState as? UiState.Success)?.data.orEmpty()
+    val adminPaymentRequests = (adminPaymentRequestsState as? UiState.Success)?.data.orEmpty()
     val visibleTabs = remember(isAdmin) {
         if (isAdmin) FlowTab.entries else FlowTab.entries.filter { it != FlowTab.ADMIN }
     }
@@ -506,11 +511,13 @@ fun FlowStudioRoot(
                         studioConfig = studioConfig,
                         users = adminUsers,
                         admins = adminEntries,
+                        paymentRequests = adminPaymentRequests,
                         bannerState = bannerState,
                         onSaveStudioConfig = viewModel::saveStudioConfig,
                         onGrantAdmin = viewModel::grantAdminAccess,
                         onRevokeAdmin = viewModel::revokeAdminAccess,
                         onUpdateUserPlan = viewModel::updateUserPlan,
+                        onResolvePaymentRequest = viewModel::resolvePaymentRequest,
                         onDismissBanner = viewModel::dismissBanner,
                         modifier = contentMod,
                     )
@@ -692,9 +699,15 @@ fun FlowStudioRoot(
             isGuestMode = isGuestMode,
             isSigningIn = isGuestSigningIn,
             signInError = guestSignInError,
+            paymentRequests = myPaymentRequests,
+            isSubmittingPayment = isSubmittingPayment,
+            paymentFeedback = paymentFeedback,
+            onSubmitPayment = viewModel::submitPaymentConfirmation,
+            onClearPaymentFeedback = viewModel::clearPaymentFeedback,
             onGoogleSignIn = startGuestGoogleSignIn,
             onDismiss = {
                 guestSignInError = null
+                viewModel.clearPaymentFeedback()
                 viewModel.dismissUpgradeDialog()
             },
         )

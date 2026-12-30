@@ -712,6 +712,144 @@ class FlowRepository(private val db: FirebaseFirestore) : FlowStore {
         }
     }
 
+    // --- Subscription Payment Confirmations ---
+    override fun observeMyPaymentRequests(): Flow<List<PaymentRequest>> = flow {
+        val uid = requireUserId()
+        val path = "payment_requests"
+        emitAll(
+            db.collection("payment_requests")
+                .whereEqualTo("userId", uid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PaymentRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                }
+                .catch { error -> logAndRethrow(error, OperationType.LIST, path, uid) }
+        )
+    }
+
+    override fun observeAllPaymentRequests(): Flow<List<PaymentRequest>> = flow {
+        val uid = requireUserId()
+        val path = "payment_requests"
+        emitAll(
+            db.collection("payment_requests")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PaymentRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedWith(
+                            compareBy<PaymentRequest> {
+                                when (it.status) {
+                                    "PENDING" -> 0
+                                    "APPROVED" -> 1
+                                    else -> 2
+                                }
+                            }.thenByDescending { it.createdAt?.seconds ?: Long.MAX_VALUE }
+                        )
+                }
+                .catch { error -> logAndRethrow(error, OperationType.LIST, path, uid) }
+        )
+    }
+
+    override suspend fun submitPaymentConfirmation(
+        plan: PlanStatus,
+        paymentMethod: String,
+        senderInfo: String,
+        amountIdr: Long,
+        referenceNote: String,
+    ): Result<String> {
+        val path = "payment_requests"
+        return try {
+            val user = auth.currentUser
+                ?: throw IllegalStateException("Silakan masuk dengan Google terlebih dahulu.")
+            require(plan != PlanStatus.GRATIS) { "Pilih paket berbayar untuk dikonfirmasi." }
+            val cleanSender = senderInfo.trim()
+            require(cleanSender.length >= 3) { "Nama atau nomor pengirim minimal 3 karakter." }
+            require(amountIdr in 1000L..10_000_000L) { "Masukkan nominal transfer yang valid (Rp 1.000 - Rp 10.000.000)." }
+
+            val docRef = db.collection("payment_requests").document()
+            val req = PaymentRequest(
+                userId = user.uid,
+                userEmail = user.email.orEmpty(),
+                displayName = user.displayName.orEmpty().ifBlank { user.email.orEmpty().substringBefore("@") },
+                requestedPlan = plan.wire,
+                paymentMethod = paymentMethod,
+                senderInfo = cleanSender,
+                amountIdr = amountIdr,
+                referenceNote = referenceNote.trim(),
+                status = "PENDING",
+            )
+            docRef.set(req.toCreateMap(user.uid)).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun adminResolvePaymentRequest(
+        request: PaymentRequest,
+        approve: Boolean,
+    ): Result<Unit> {
+        val reqId = request.id.trim()
+        val path = "payment_requests/$reqId"
+        return try {
+            val adminUser = auth.currentUser
+                ?: throw IllegalStateException("Silakan masuk dengan Google terlebih dahulu.")
+            require(reqId.isNotEmpty()) { "ID permintaan tidak valid." }
+
+            val reqRef = db.collection("payment_requests").document(reqId)
+            val profileRef = db.collection("user_profiles").document(request.userId)
+            val keys = QuotaPeriodKeys.current()
+
+            db.runTransaction { tx ->
+                val snap = tx.get(reqRef)
+                if (!snap.exists()) {
+                    throw IllegalStateException("Permintaan pembayaran tidak ditemukan.")
+                }
+                val currentStatus = snap.getString("status").orEmpty()
+                if (currentStatus != "PENDING") {
+                    throw IllegalStateException("Permintaan sudah diproses ($currentStatus).")
+                }
+                val nextStatus = if (approve) "APPROVED" else "REJECTED"
+                tx.update(
+                    reqRef,
+                    mapOf(
+                        "status" to nextStatus,
+                        "verifiedBy" to adminUser.uid,
+                        "verifiedNote" to if (approve) {
+                            "Disetujui Admin & paket otomatis diaktifkan."
+                        } else {
+                            "Ditolak Admin."
+                        },
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                if (approve) {
+                    tx.update(
+                        profileRef,
+                        mapOf(
+                            "planStatus" to request.requestedPlan,
+                            "videoHariIni" to 0,
+                            "videoMingguIni" to 0,
+                            "videoBulanIni" to 0,
+                            "lastDayKey" to keys.dayKey,
+                            "lastWeekKey" to keys.weekKey,
+                            "lastMonthKey" to keys.monthKey,
+                        ),
+                    )
+                }
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         const val BOOTSTRAP_ADMIN_EMAIL = "bca167430@gmail.com"
     }

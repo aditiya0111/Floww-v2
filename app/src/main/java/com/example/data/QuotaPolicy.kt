@@ -7,6 +7,9 @@ enum class PlanStatus(
     val wire: String,
     val label: String,
     val summary: String,
+    val priceIdr: Long,
+    val priceLabel: String,
+    val includesVeo: Boolean,
     val dailyLimit: Long,
     val weeklyLimit: Long?,
     val monthlyLimit: Long?,
@@ -15,7 +18,10 @@ enum class PlanStatus(
     GRATIS(
         wire = "GRATIS",
         label = "GRATIS",
-        summary = "3 video total · maks 1 video/hari",
+        summary = "3 video demo lokal total · maks 1 video/hari",
+        priceIdr = 0L,
+        priceLabel = "Gratis",
+        includesVeo = false,
         dailyLimit = 1L,
         weeklyLimit = null,
         monthlyLimit = null,
@@ -24,7 +30,10 @@ enum class PlanStatus(
     HARIAN(
         wire = "HARIAN",
         label = "HARIAN",
-        summary = "Maks 3 video/hari",
+        summary = "Maks 3 video Veo/hari",
+        priceIdr = 59_000L,
+        priceLabel = "Rp 59.000 / hari",
+        includesVeo = true,
         dailyLimit = 3L,
         weeklyLimit = null,
         monthlyLimit = null,
@@ -33,7 +42,10 @@ enum class PlanStatus(
     MINGGUAN(
         wire = "MINGGUAN",
         label = "MINGGUAN",
-        summary = "Maks 15 video/minggu · 3 video/hari",
+        summary = "15 video Veo/minggu · maks 3 video/hari",
+        priceIdr = 299_000L,
+        priceLabel = "Rp 299.000 / minggu",
+        includesVeo = true,
         dailyLimit = 3L,
         weeklyLimit = 15L,
         monthlyLimit = null,
@@ -42,7 +54,10 @@ enum class PlanStatus(
     BULANAN_PRO(
         wire = "BULANAN PRO",
         label = "BULANAN PRO",
-        summary = "Maks 60 video/bulan · 3 video/hari",
+        summary = "60 video Veo/bulan · maks 3 video/hari",
+        priceIdr = 1_099_000L,
+        priceLabel = "Rp 1.099.000 / bulan",
+        includesVeo = true,
         dailyLimit = 3L,
         weeklyLimit = null,
         monthlyLimit = 60L,
@@ -51,7 +66,10 @@ enum class PlanStatus(
     PREMIUM_VEO(
         wire = "PREMIUM Veo",
         label = "PREMIUM Veo",
-        summary = "Maks 20 video/bulan · 1 video/hari",
+        summary = "20 video Veo/bulan · maks 1 video/hari",
+        priceIdr = 379_000L,
+        priceLabel = "Rp 379.000 / bulan",
+        includesVeo = true,
         dailyLimit = 1L,
         weeklyLimit = null,
         monthlyLimit = 20L,
@@ -160,29 +178,29 @@ object QuotaPolicy {
             }
             PlanStatus.HARIAN -> when {
                 usage.hariIni >= 3L -> QuotaCheckResult.Denied(
-                    message = "Jatah harian habis.",
+                    message = "Jatah harian Veo habis (3/3).",
                     suggestUpgrade = true,
                 )
                 else -> QuotaCheckResult.Allowed
             }
             PlanStatus.MINGGUAN -> when {
                 usage.mingguIni >= 15L -> QuotaCheckResult.Denied(
-                    message = "Jatah mingguan habis (15/15).",
+                    message = "Jatah mingguan Veo habis (15/15).",
                     suggestUpgrade = true,
                 )
                 usage.hariIni >= 3L -> QuotaCheckResult.Denied(
-                    message = "Jatah harian habis.",
+                    message = "Jatah harian Veo habis (3/3).",
                     suggestUpgrade = false,
                 )
                 else -> QuotaCheckResult.Allowed
             }
             PlanStatus.BULANAN_PRO -> when {
                 usage.bulanIni >= 60L -> QuotaCheckResult.Denied(
-                    message = "Jatah bulanan PRO habis (60/60).",
+                    message = "Jatah bulanan PRO Veo habis (60/60).",
                     suggestUpgrade = true,
                 )
                 usage.hariIni >= 3L -> QuotaCheckResult.Denied(
-                    message = "Jatah harian habis.",
+                    message = "Jatah harian Veo habis (3/3).",
                     suggestUpgrade = false,
                 )
                 else -> QuotaCheckResult.Allowed

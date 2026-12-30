@@ -8,6 +8,8 @@ import { GoogleGenAI } from "@google/genai";
 
 admin.initializeApp();
 
+export { onPaymentRequestCreated, verifyPayment } from "./payments";
+
 const geminiApiKey = defineSecret("GEMINI_API_KEY");
 
 const DEFAULT_DATABASE_ID =
@@ -25,8 +27,19 @@ const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png"]);
 const MAX_IMAGE_BASE64_BYTES = 8 * 1024 * 1024; // ~6MB raw image
 const MAX_PROMPT_LENGTH = 900;
 
-const PREMIUM_DAILY_LIMIT = 1;
-const PREMIUM_MONTHLY_LIMIT = 20;
+interface PlanQuotaLimit {
+  daily: number;
+  weekly?: number;
+  monthly?: number;
+}
+
+const PAID_VEO_PLAN_LIMITS: Record<string, PlanQuotaLimit> = {
+  "HARIAN": { daily: 3 },
+  "MINGGUAN": { daily: 3, weekly: 15 },
+  "BULANAN PRO": { daily: 3, monthly: 60 },
+  "PREMIUM Veo": { daily: 1, monthly: 20 },
+};
+
 const GLOBAL_DAILY_LIMIT = Math.max(
   1,
   Number.parseInt(process.env.MAX_GLOBAL_DAILY_VEO_JOBS || "10", 10) || 10
@@ -127,7 +140,7 @@ async function releaseUserJobLock(uid: string, jobId: string): Promise<void> {
 
 /**
  * Starts an asynchronous Veo video generation job.
- * Requires a valid Firebase Auth ID token AND either Admin access or PREMIUM Veo plan quota.
+ * Requires a valid Firebase Auth ID token AND either Admin access or an active paid Veo plan quota.
  */
 export const generateVeoVideo = onRequest(
   {
@@ -189,6 +202,8 @@ export const generateVeoVideo = onRequest(
     let quotaConsumed = false;
     let globalConsumed = false;
     let lockAcquired = false;
+    let checkedPlanLabel = "";
+    let checkedPlanLimit: PlanQuotaLimit | null = null;
     const keys = getUtcPeriodKeys();
     const usageRef = db.collection("veo_usage").doc(keys.dayKey);
     const nowMs = Date.now();
@@ -215,23 +230,33 @@ export const generateVeoVideo = onRequest(
         if (!caller.isAdmin) {
           const data = profileSnap.data() || {};
           const planStatus = typeof data.planStatus === "string" ? data.planStatus : "GRATIS";
-          if (planStatus !== "PREMIUM Veo") {
+          const limit = PAID_VEO_PLAN_LIMITS[planStatus];
+          if (!limit) {
             throw new Error("PLAN_REQUIRED");
           }
+          checkedPlanLabel = planStatus;
+          checkedPlanLimit = limit;
+
           const lastDayKey = typeof data.lastDayKey === "string" ? data.lastDayKey : "";
+          const lastWeekKey = typeof data.lastWeekKey === "string" ? data.lastWeekKey : "";
           const lastMonthKey = typeof data.lastMonthKey === "string" ? data.lastMonthKey : "";
           const dayCount = lastDayKey === keys.dayKey ? Number(data.videoHariIni || 0) : 0;
+          const weekCount = lastWeekKey === keys.weekKey ? Number(data.videoMingguIni || 0) : 0;
           const monthCount = lastMonthKey === keys.monthKey ? Number(data.videoBulanIni || 0) : 0;
 
-          if (monthCount >= PREMIUM_MONTHLY_LIMIT) {
+          if (limit.monthly !== undefined && monthCount >= limit.monthly) {
             throw new Error("MONTHLY_QUOTA_EXCEEDED");
           }
-          if (dayCount >= PREMIUM_DAILY_LIMIT) {
+          if (limit.weekly !== undefined && weekCount >= limit.weekly) {
+            throw new Error("WEEKLY_QUOTA_EXCEEDED");
+          }
+          if (dayCount >= limit.daily) {
             throw new Error("DAILY_QUOTA_EXCEEDED");
           }
 
           tx.update(profileRef, {
             videoHariIni: dayCount + 1,
+            videoMingguIni: weekCount + 1,
             videoBulanIni: monthCount + 1,
             lastDayKey: keys.dayKey,
             lastWeekKey: keys.weekKey,
@@ -275,16 +300,29 @@ export const generateVeoVideo = onRequest(
       }
       if (code === "PLAN_REQUIRED") {
         res.status(403).json({
-          error: "Render video AI Veo khusus untuk akun Admin atau paket PREMIUM Veo.",
+          error: "Render video AI Veo khusus paket berbayar (HARIAN, MINGGUAN, BULANAN PRO, PREMIUM Veo) atau Admin.",
         });
         return;
       }
       if (code === "MONTHLY_QUOTA_EXCEEDED") {
-        res.status(429).json({ error: "Kuota bulanan PREMIUM Veo sudah habis (20/20)." });
+        const cap = checkedPlanLimit?.monthly ?? 0;
+        res.status(429).json({
+          error: `Kuota bulanan ${checkedPlanLabel} sudah habis (${cap}/${cap}).`,
+        });
+        return;
+      }
+      if (code === "WEEKLY_QUOTA_EXCEEDED") {
+        const cap = checkedPlanLimit?.weekly ?? 0;
+        res.status(429).json({
+          error: `Kuota mingguan ${checkedPlanLabel} sudah habis (${cap}/${cap}).`,
+        });
         return;
       }
       if (code === "DAILY_QUOTA_EXCEEDED") {
-        res.status(429).json({ error: "Kuota harian PREMIUM Veo sudah habis (1/1). Coba lagi besok." });
+        const cap = checkedPlanLimit?.daily ?? 0;
+        res.status(429).json({
+          error: `Kuota harian ${checkedPlanLabel} sudah habis (${cap}/${cap}). Coba lagi besok.`,
+        });
         return;
       }
       res.status(500).json({ error: "Gagal memverifikasi kuota akun." });
@@ -315,6 +353,9 @@ export const generateVeoVideo = onRequest(
             const updates: Record<string, number> = {};
             if (data.lastDayKey === keys.dayKey && Number(data.videoHariIni || 0) > 0) {
               updates.videoHariIni = Number(data.videoHariIni) - 1;
+            }
+            if (data.lastWeekKey === keys.weekKey && Number(data.videoMingguIni || 0) > 0) {
+              updates.videoMingguIni = Number(data.videoMingguIni) - 1;
             }
             if (data.lastMonthKey === keys.monthKey && Number(data.videoBulanIni || 0) > 0) {
               updates.videoBulanIni = Number(data.videoBulanIni) - 1;

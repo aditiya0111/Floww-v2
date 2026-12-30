@@ -45,6 +45,10 @@ class GuestLocalRepository(context: Context) : FlowStore {
 
     override fun observeAdmins(): Flow<List<AdminEntry>> = flowOf(emptyList())
 
+    override fun observeMyPaymentRequests(): Flow<List<PaymentRequest>> = flowOf(emptyList())
+
+    override fun observeAllPaymentRequests(): Flow<List<PaymentRequest>> = flowOf(emptyList())
+
     override suspend fun createProject(
         title: String,
         aspectRatio: FlowAspectRatio,
@@ -383,6 +387,19 @@ class GuestLocalRepository(context: Context) : FlowStore {
         defaultStylePreset: String,
         announcement: String,
         maintenanceEnabled: Boolean,
+    ): Result<Unit> = Result.failure(IllegalStateException("Login Google diperlukan untuk fitur ini."))
+
+    override suspend fun submitPaymentConfirmation(
+        plan: PlanStatus,
+        paymentMethod: String,
+        senderInfo: String,
+        amountIdr: Long,
+        referenceNote: String,
+    ): Result<String> = Result.failure(IllegalStateException("Login Google diperlukan untuk mengirim konfirmasi pembayaran."))
+
+    override suspend fun adminResolvePaymentRequest(
+        request: PaymentRequest,
+        approve: Boolean,
     ): Result<Unit> = Result.failure(IllegalStateException("Login Google diperlukan untuk fitur ini."))
 
     // --- SharedPreferences JSON Serialization ---

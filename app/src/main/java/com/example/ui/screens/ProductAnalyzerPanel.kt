@@ -647,7 +647,7 @@ private fun SimpleProductResult(
 
                 if (!isVeoConfigured) {
                     Text(
-                        text = "Veo memerlukan backend Cloud Functions aktif (VEO_BACKEND_URL) & akun PREMIUM Veo / Admin.",
+                        text = "Veo tersedia untuk paket berbayar (HARIAN, MINGGUAN, BULANAN PRO, PREMIUM Veo) & Admin saat backend aktif.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

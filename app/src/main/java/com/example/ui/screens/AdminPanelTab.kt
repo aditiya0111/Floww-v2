@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AdminEntry
 import com.example.data.FlowModel
+import com.example.data.PaymentRequest
 import com.example.data.PlanStatus
 import com.example.data.QuotaPolicy
 import com.example.data.STYLE_PRESETS
@@ -66,11 +68,13 @@ fun AdminPanelTab(
     studioConfig: StudioConfig,
     users: List<UserProfile>,
     admins: List<AdminEntry>,
+    paymentRequests: List<PaymentRequest> = emptyList(),
     bannerState: GenerationBannerState,
     onSaveStudioConfig: (FlowModel, String, String, Boolean) -> Unit,
     onGrantAdmin: (String, String) -> Unit,
     onRevokeAdmin: (String) -> Unit,
     onUpdateUserPlan: (String, PlanStatus, Boolean) -> Unit,
+    onResolvePaymentRequest: (PaymentRequest, Boolean) -> Unit = { _, _ -> },
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -334,6 +338,112 @@ fun AdminPanelTab(
                     if (entry.uid != currentUserUid) {
                         IconButton(onClick = { onRevokeAdmin(entry.uid) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Cabut akses admin", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Payment Confirmations (/payment_requests) ---
+        if (paymentRequests.isNotEmpty()) {
+            val pendingCount = paymentRequests.count { it.status == "PENDING" }
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.MarkEmailRead, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Text(
+                        text = "Konfirmasi Pembayaran ($pendingCount menunggu)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+            }
+            items(paymentRequests, key = { "pay_${it.id}" }) { req ->
+                val isPending = req.status == "PENDING"
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isPending) MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+                        else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_payment_card_${req.id}"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${req.requestedPlan} · Rp ${req.amountIdr}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${req.displayName.ifBlank { req.userEmail }} (${req.userEmail})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            MonoBadge(
+                                text = when (req.status) {
+                                    "APPROVED" -> "DISETUJUI"
+                                    "REJECTED" -> "DITOLAK"
+                                    else -> "MENUNGGU"
+                                },
+                                containerColor = when (req.status) {
+                                    "APPROVED" -> MaterialTheme.colorScheme.tertiaryContainer
+                                    "REJECTED" -> MaterialTheme.colorScheme.errorContainer
+                                    else -> MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                contentColor = when (req.status) {
+                                    "APPROVED" -> MaterialTheme.colorScheme.tertiary
+                                    "REJECTED" -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.secondary
+                                },
+                            )
+                        }
+                        Text(
+                            text = "${req.paymentMethod} · Pengirim: ${req.senderInfo}" +
+                                if (req.referenceNote.isNotBlank()) " · Ref: ${req.referenceNote}" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (isPending) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { onResolvePaymentRequest(req, true) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("admin_approve_payment_${req.id}"),
+                                ) {
+                                    Text("Setujui & Upgrade")
+                                }
+                                OutlinedButton(
+                                    onClick = { onResolvePaymentRequest(req, false) },
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("admin_reject_payment_${req.id}"),
+                                ) {
+                                    Text("Tolak")
+                                }
+                            }
                         }
                     }
                 }

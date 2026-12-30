@@ -17,6 +17,7 @@ import com.example.data.FlowStore
 import com.example.data.GenerationMode
 import com.example.data.Ingredient
 import com.example.data.IngredientCategory
+import com.example.data.PaymentRequest
 import com.example.data.PlanStatus
 import com.example.data.ProductAnalysis
 import com.example.data.Project
@@ -256,6 +257,25 @@ class FlowStudioViewModel(
         .map<List<AdminEntry>, UiState<List<AdminEntry>>> { UiState.Success(it) }
         .catch { error -> emit(unwrapToError(error, "Gagal memuat daftar admin.")) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    val myPaymentRequestsState: StateFlow<List<PaymentRequest>> = repository.observeMyPaymentRequests()
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val adminPaymentRequestsState: StateFlow<UiState<List<PaymentRequest>>> = _isAdmin
+        .flatMapLatest { allowed ->
+            if (!allowed) flowOf(emptyList())
+            else repository.observeAllPaymentRequests()
+        }
+        .map<List<PaymentRequest>, UiState<List<PaymentRequest>>> { UiState.Success(it) }
+        .catch { error -> emit(unwrapToError(error, "Gagal memuat konfirmasi pembayaran.")) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    private val _isSubmittingPayment = MutableStateFlow(false)
+    val isSubmittingPayment: StateFlow<Boolean> = _isSubmittingPayment.asStateFlow()
+
+    private val _paymentFeedback = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val paymentFeedback: StateFlow<Pair<Boolean, String>?> = _paymentFeedback.asStateFlow()
 
     private fun unwrapToError(error: Throwable, fallback: String): UiState.Error {
         val fsError = generateSequence(error) { it.cause }
@@ -890,7 +910,7 @@ class FlowStudioViewModel(
         if (_demoVideoState.value is DemoVideoUiState.Rendering) return
         if (isGuestMode) {
             _demoVideoState.value = DemoVideoUiState.Error(
-                "Login Google dengan paket PREMIUM Veo atau Admin untuk memakai render Veo."
+                "Login Google dengan paket berbayar (HARIAN / MINGGUAN / BULANAN PRO / PREMIUM Veo) atau Admin untuk memakai render Veo."
             )
             return
         }
@@ -1059,6 +1079,66 @@ class FlowStudioViewModel(
                 .onFailure { err ->
                     _generationState.value = GenerationBannerState.Error(
                         err.localizedMessage ?: "Gagal memperbarui paket pengguna."
+                    )
+                }
+        }
+    }
+
+    fun clearPaymentFeedback() {
+        _paymentFeedback.value = null
+    }
+
+    fun submitPaymentConfirmation(
+        plan: PlanStatus,
+        paymentMethod: String,
+        senderInfo: String,
+        amountText: String,
+        referenceNote: String,
+    ) {
+        if (_isSubmittingPayment.value) return
+        val digitsOnly = amountText.filter { it.isDigit() }
+        val amountIdr = digitsOnly.toLongOrNull() ?: 0L
+        if (senderInfo.trim().length < 3) {
+            _paymentFeedback.value = false to "Isi nama atau nomor DANA pengirim (min. 3 karakter)."
+            return
+        }
+        if (amountIdr < 1000L) {
+            _paymentFeedback.value = false to "Masukkan nominal transfer yang valid (min. Rp 1.000)."
+            return
+        }
+        viewModelScope.launch {
+            _isSubmittingPayment.value = true
+            _paymentFeedback.value = null
+            repository.submitPaymentConfirmation(
+                plan = plan,
+                paymentMethod = paymentMethod,
+                senderInfo = senderInfo,
+                amountIdr = amountIdr,
+                referenceNote = referenceNote,
+            ).onSuccess {
+                _paymentFeedback.value = true to "Konfirmasi terkirim & notifikasi dikirim ke Gmail Admin. Paket otomatis aktif setelah diverifikasi!"
+            }.onFailure { err ->
+                _paymentFeedback.value = false to (err.localizedMessage ?: "Gagal mengirim konfirmasi pembayaran.")
+            }
+            _isSubmittingPayment.value = false
+        }
+    }
+
+    fun resolvePaymentRequest(request: PaymentRequest, approve: Boolean) {
+        if (!_isAdmin.value) return
+        viewModelScope.launch {
+            repository.adminResolvePaymentRequest(request, approve)
+                .onSuccess {
+                    val msg = if (approve) {
+                        "Pembayaran disetujui! Akun ${request.userEmail.ifBlank { request.displayName }} otomatis di-upgrade ke ${request.requestedPlan}."
+                    } else {
+                        "Konfirmasi pembayaran dari ${request.userEmail.ifBlank { request.displayName }} ditolak."
+                    }
+                    _generationState.value = GenerationBannerState.Notice(msg)
+                }
+                .onFailure { err ->
+                    _generationState.value = GenerationBannerState.Error(
+                        err.localizedMessage ?: "Gagal memproses konfirmasi pembayaran."
                     )
                 }
         }

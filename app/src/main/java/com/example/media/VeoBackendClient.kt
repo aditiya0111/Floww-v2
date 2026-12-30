@@ -79,7 +79,7 @@ object VeoBackendClient {
             throw IllegalStateException("Firebase belum terkonfigurasi pada build ini.")
         }
         val user = Firebase.auth.currentUser
-            ?: throw IllegalStateException("Login Google diperlukan untuk render video AI Veo (khusus Admin / PREMIUM Veo).")
+            ?: throw IllegalStateException("Login Google diperlukan untuk render video AI Veo (paket berbayar / Admin).")
 
         onStatus(0.08f, "Memverifikasi akun Google...")
         val idToken = fetchIdToken(user)
@@ -224,9 +224,9 @@ object VeoBackendClient {
         if (parsed.isNotEmpty()) return parsed
         return when (httpCode) {
             401 -> "Sesi login Google tidak valid. Silakan login ulang."
-            403 -> "Akses Veo ditolak. Diperlukan akun Admin atau paket PREMIUM Veo."
+            403 -> "Akses Veo ditolak. Diperlukan paket berbayar (HARIAN / MINGGUAN / BULANAN PRO / PREMIUM Veo) atau Admin."
             404 -> "Endpoint Veo tidak ditemukan (404). Pastikan Cloud Functions sudah di-deploy."
-            429 -> "Kuota harian/bulanan Veo sudah habis."
+            429 -> "Kuota Veo untuk paket Anda sudah habis."
             else -> "Server Veo mengembalikan error (HTTP $httpCode)."
         }
     }

@@ -457,5 +457,63 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // --- Subscription Payment Confirmations ---
+    function isValidPaymentRequest(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 160 &&
+             data.displayName is string && data.displayName.size() <= 80 &&
+             data.requestedPlan is string && data.requestedPlan in ['HARIAN', 'MINGGUAN', 'BULANAN PRO', 'PREMIUM Veo'] &&
+             data.paymentMethod is string && data.paymentMethod in ['DANA', 'GOPAY'] &&
+             data.senderInfo is string && data.senderInfo.size() >= 3 && data.senderInfo.size() <= 120 &&
+             data.amountIdr is int && data.amountIdr >= 1000 && data.amountIdr <= 10000000 &&
+             isValidOptionalString(data, 'referenceNote', 200) &&
+             data.status is string && data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             isValidOptionalString(data, 'verifiedBy', 128) &&
+             isValidOptionalString(data, 'verifiedNote', 200) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    match /payment_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll([
+                         'userId', 'userEmail', 'displayName', 'requestedPlan',
+                         'paymentMethod', 'senderInfo', 'amountIdr', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'displayName', 'requestedPlan',
+                         'paymentMethod', 'senderInfo', 'amountIdr', 'referenceNote',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPaymentRequest(incoming()) &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time;
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       existing().status == 'PENDING' &&
+                       incoming().status in ['APPROVED', 'REJECTED'] &&
+                       incoming().userId == existing().userId &&
+                       incoming().requestedPlan == existing().requestedPlan &&
+                       incoming().amountIdr == existing().amountIdr &&
+                       incoming().senderInfo == existing().senderInfo &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'verifiedBy', 'verifiedNote', 'updatedAt'
+                       ]) &&
+                       isValidPaymentRequest(incoming());
+
+      allow delete: if false;
+    }
   }
 }

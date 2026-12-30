@@ -322,6 +322,41 @@ data class StudioConfig(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
+@IgnoreExtraProperties
+data class PaymentRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val userEmail: String = "",
+    val displayName: String = "",
+    val requestedPlan: String = PlanStatus.BULANAN_PRO.wire,
+    val paymentMethod: String = "DANA",
+    val senderInfo: String = "",
+    val amountIdr: Long = 0L,
+    val referenceNote: String = "",
+    val status: String = "PENDING",
+    val verifiedBy: String = "",
+    val verifiedNote: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun toCreateMap(uid: String): Map<String, Any> = buildMap {
+        put("userId", uid)
+        put("userEmail", userEmail.trim().take(160))
+        put("displayName", displayName.trim().ifBlank { userEmail.substringBefore("@") }.take(80))
+        put("requestedPlan", requestedPlan)
+        put("paymentMethod", if (paymentMethod == "GOPAY") "GOPAY" else "DANA")
+        put("senderInfo", senderInfo.trim().take(120))
+        put("amountIdr", amountIdr.coerceIn(1000L, 10_000_000L).toInt())
+        if (referenceNote.isNotBlank()) {
+            put("referenceNote", referenceNote.trim().take(200))
+        }
+        put("status", "PENDING")
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+}
+
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
